@@ -1,7 +1,7 @@
 # 小爱plus
 
 给小爱（超级小爱）换个模型：填上你自己的 OpenAI 兼容端点，小爱的对话请求就直接走你那儿。
-底层是 **libxposed modern API 102**，在 LSPosed / Vector 里启用就能用，配一个单独的设置 App。
+底层是 **libxposed modern API 102**，实测环境是 Vector 2.2（LSPosed 官方版没试过），配一个单独的设置 App。
 
 最新版本 **1.0.8-20261215**（versionCode 17）· SDK 0.6.0 · 内核 0.2.0
 下载：[xiaoi-plus-1.0.8-20261215.apk](https://github.com/xuanyuanluoxue/xiaoi-plus/releases/download/v1.0.8-20261215/xiaoi-plus-1.0.8-20261215.apk)（10,219,709 字节）
@@ -20,7 +20,7 @@ SHA-256：`4DCE4F240BD7E799D01F325042CAFAE9F595D79C1426E99CEEFAB7D7FACAB32B`
 ## 怎么装
 
 1. 安装 APK。
-2. 打开 Vector 或 LSPosed 管理器，模块列表里勾上「小爱plus」，作用域勾选「超级小爱」。
+2. 打开框架管理器（我用的是 Vector 2.2），模块列表里勾上「小爱plus」，作用域勾选「超级小爱」。
 3. 强制停止小爱，再重新打开。
 
 `module.prop` 里虽然写了 `staticScope=true`，但管理器那边的授权还是得手动点，脚本绕不过去，这是框架故意的。
@@ -242,7 +242,7 @@ Rust 默认不在 PATH 里，Windows 上用 `$env:USERPROFILE\.cargo\bin\cargo.e
 
 - 小爱版本（关于页里「已适配的小爱版本」那一行，或者系统应用信息）
 - 手机型号和系统版本
-- 用的框架（Vector / LSPosed）和版本
+- 用的框架（Vector / LSPosed 等）和版本
 - `adb logcat -d -s "xiaoi+:*"` 的日志（贴之前先把密钥擦掉）
 
 想动手的话，这些地方都欢迎：
