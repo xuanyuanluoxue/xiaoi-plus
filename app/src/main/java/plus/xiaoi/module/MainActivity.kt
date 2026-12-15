@@ -63,9 +63,11 @@ import plus.xiaoi.module.ui.Dest
 import plus.xiaoi.module.ui.Detail
 import plus.xiaoi.module.ui.EnhanceScreen
 import plus.xiaoi.module.ui.HomeScreen
+import plus.xiaoi.module.ui.IslandTestScreen
 import plus.xiaoi.module.ui.LogsScreen
 import plus.xiaoi.module.ui.MemoryCard
 import plus.xiaoi.module.ui.ModelCard
+import plus.xiaoi.module.ui.ModelTestScreen
 import plus.xiaoi.module.ui.SettingsScreen
 import plus.xiaoi.module.ui.SupportScreen
 import plus.xiaoi.module.ui.UsageCard
@@ -480,6 +482,24 @@ private fun DetailContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ModelCard(prefs = p, context = context, onMessage = onMessage)
+        }
+        Detail.ModelTest -> Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ModelTestScreen(prefs = p, onMessage = onMessage)
+        }
+        Detail.IslandTest -> Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            IslandTestScreen(prefs = p, onMessage = onMessage)
         }
         Detail.Memory -> Column(
             modifier = modifier

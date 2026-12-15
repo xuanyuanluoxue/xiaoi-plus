@@ -115,7 +115,7 @@ fun EnhanceScreen(
         RowGroup {
             SwitchEntryCard(
                 index = 0,
-                count = 4,
+                count = 6,
                 icon = XiaoiIcons.Psychology,
                 title = "第三方大模型",
                 subtitle = if (cfgModel.isBlank()) "未配置 · 点此填端点与模型"
@@ -141,15 +141,23 @@ fun EnhanceScreen(
             )
             EntryCard(
                 index = 1,
-                count = 4,
+                count = 6,
+                icon = XiaoiIcons.Link,
+                title = "模型测试",
+                subtitle = "发一次最小请求，验当前模型",
+                onClick = { onOpen(Detail.ModelTest) },
+            )
+            EntryCard(
+                index = 2,
+                count = 6,
                 icon = XiaoiIcons.Database,
                 title = "记忆",
                 subtitle = memorySummary,
                 onClick = { onOpen(Detail.Memory) },
             )
             SwitchEntryCard(
-                index = 2,
-                count = 4,
+                index = 3,
+                count = 6,
                 icon = XiaoiIcons.Hub,
                 title = "MCP",
                 subtitle = bridgeSummary,
@@ -176,12 +184,20 @@ fun EnhanceScreen(
                 onOpen = { onOpen(Detail.Mcp) },
             )
             EntryCard(
-                index = 3,
-                count = 4,
+                index = 4,
+                count = 6,
                 icon = XiaoiIcons.BarChart,
                 title = "用量",
                 subtitle = if (usageSummary.isBlank()) "第三方与官方的 token 消耗" else usageSummary,
                 onClick = { onOpen(Detail.Usage) },
+            )
+            EntryCard(
+                index = 5,
+                count = 6,
+                icon = XiaoiIcons.Bolt,
+                title = "超级岛测试",
+                subtitle = "投一条岛，验 MCP 能不能触发",
+                onClick = { onOpen(Detail.IslandTest) },
             )
         }
 
@@ -189,7 +205,7 @@ fun EnhanceScreen(
         RowGroup {
             InfoCard(0, 3, "Skill", "把常用指令打包成可复用技能；缺编排与存储")
             InfoCard(1, 3, "更多 Agent 能力", "代问小爱、多轮 session、待办卡片；需绑小爱 CLI 通道")
-            InfoCard(2, 3, "设备动作", "通知、打开应用、超级岛；需先补幂等键与确认令牌")
+            InfoCard(2, 3, "设备动作", "通知、打开应用；需先补幂等键与确认令牌")
         }
     }
 }
@@ -209,7 +225,7 @@ fun newToken(): String {
  * 行说明被锁死成一行（见 `RowSupporting`）：原来带 `https://` 的写法一放进来就折行，
  * 把行撑高、开关被顶到标题行去。完整地址仍在二级页里。
  */
-private fun hostOf(url: String): String {
+internal fun hostOf(url: String): String {
     if (url.isBlank()) return "未配置端点"
     val scheme = url.indexOf("://")
     val start = if (scheme >= 0) scheme + 3 else 0

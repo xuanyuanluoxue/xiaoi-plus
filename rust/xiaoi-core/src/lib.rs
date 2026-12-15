@@ -21,10 +21,15 @@
 //! 所以这里不直接做 hook，而是提供**被 JNI 调用的决策层**：
 //! Java 拿到类名和布尔判断，自己完成 `Class.forName` 与 `hook().intercept()`。
 
+pub mod island;
 pub mod policy;
 pub mod prompt;
 pub mod version;
 
+pub use island::{
+    param as island_param, sample as island_sample, spec as island_spec, BUSINESS as ISLAND_BUSINESS,
+    DOC_URL as ISLAND_DOC_URL, PIC_KEY as ISLAND_PIC_KEY,
+};
 pub use policy::{is_active, override_value, provider_id, supports_vision};
 pub use prompt::{
     is_replace, merge as prompt_merge, render as prompt_render, Vars as PromptVars, MODE_APPEND,

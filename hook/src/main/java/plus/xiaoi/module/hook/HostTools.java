@@ -104,6 +104,25 @@ final class HostTools implements plus.xiaoi.module.hook.bridge.XiaoiTools {
         return ModelProbe.test(baseUrl, apiKey, model);
     }
 
+    /**
+     * 超级岛：真正的投递在 {@link IslandNotifier}，这里只做分派。
+     *
+     * <p>放在 hook 侧而不是 Rust 内核：它要 NotificationManager 与宿主 Context，
+     * 内核只管版本映射/策略/提示词，不该碰 Android。</p>
+     */
+    @Override
+    public Map<String, Object> island(String op, String id, String title, String text,
+                                      String rawParam, String style) {
+        String o = op == null ? "" : op.trim().toLowerCase(java.util.Locale.ROOT);
+        if (plus.xiaoi.module.core.ToolCatalog.OP_CLEAR.equals(o)) {
+            return IslandNotifier.clear(id);
+        }
+        if (plus.xiaoi.module.core.ToolCatalog.OP_SHOW.equals(o)) {
+            return IslandNotifier.show(id, title, text, rawParam, style);
+        }
+        return IslandNotifier.probe();
+    }
+
     @Override
     public Map<String, Object> usage(boolean refresh, int limit) {
         TargetConfig c = live();

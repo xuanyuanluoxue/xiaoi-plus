@@ -294,6 +294,54 @@ pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativePromptExitMeth
     to_jstring(&mut env, name)
 }
 
+/// nativeIslandParam(title, content): String
+///
+/// 构造官方 param_v2 参数（超级岛）。JSON 的知识全在 core，Java 侧只负责投递。
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeIslandParam(
+    mut env: JNIEnv,
+    _class: JClass,
+    title: JString,
+    content: JString,
+) -> jstring {
+    let t = from_jstring(&mut env, &title).unwrap_or_default();
+    let c = from_jstring(&mut env, &content).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::island_param(&t, &c))
+}
+
+/// nativeIslandSample(): String
+///
+/// 预填样例——界面「高级」里那段 JSON、op=probe 里的 sampleParam 都用它。
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeIslandSample(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    to_jstring(&mut env, &xiaoi_core::island_sample())
+}
+
+/// nativeIslandSpec(): String
+///
+/// 官方 JSON 调用说明：MCP 工具描述与界面共用同一份文本。
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeIslandSpec(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    to_jstring(&mut env, xiaoi_core::island_spec())
+}
+
+/// nativeIslandDocUrl(): String
+///
+/// 官方文档地址；界面直接展示，避免两处写死不同 URL。
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeIslandDocUrl(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    to_jstring(&mut env, xiaoi_core::ISLAND_DOC_URL)
+}
+
 fn profile(env: &mut JNIEnv, version: &JString) -> Option<&'static xiaoi_core::Profile> {
     from_jstring(env, version).and_then(|v| xiaoi_core::match_exact(&v))
 }
@@ -333,6 +381,14 @@ mod tests {
         let twice = xiaoi_core::prompt_merge(&once, "补充", "append");
         assert_eq!(once, twice);
         assert_eq!(xiaoi_core::prompt_merge("原生", "", "append"), "原生");
+    }
+
+    #[test]
+    fn island_param_matches_core() {
+        let p = xiaoi_core::island_param("标题", "正文");
+        assert!(p.contains("\"param_v2\""));
+        assert!(p.contains("标题"));
+        assert!(!xiaoi_core::island_sample().is_empty());
     }
 
     #[test]

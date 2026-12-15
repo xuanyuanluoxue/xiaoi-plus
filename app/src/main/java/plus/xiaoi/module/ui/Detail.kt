@@ -9,6 +9,10 @@ package plus.xiaoi.module.ui
  */
 enum class Detail(val title: String, val needsConfig: Boolean = true) {
     Model("第三方大模型"),
+    /** 只发一次最小请求，不写配置——与「第三方大模型」页里的连通性卡同源。 */
+    ModelTest("模型测试"),
+    /** 用小爱自己的岛渠道投递一条，验证「MCP 能不能触发超级岛」。 */
+    IslandTest("超级岛测试"),
     Memory("记忆"),
     Mcp("MCP"),
     Logs("日志"),

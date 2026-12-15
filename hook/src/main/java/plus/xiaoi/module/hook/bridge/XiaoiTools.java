@@ -50,6 +50,16 @@ public interface XiaoiTools {
     Map<String, Object> testModel(String baseUrl, String apiKey, String model);
 
     /**
+     * 超级岛：{@code probe} 只看能力，{@code show} 投递，{@code clear} 收起。
+     *
+     * <p>幂等键是 {@code id}：同一个 id 重复 {@code show} 是「更新那一条」。</p>
+     *
+     * @param rawParam 非空则原样当 {@code miui.focus.param} 投递
+     */
+    Map<String, Object> island(String op, String id, String title, String text, String rawParam,
+                              String style);
+
+    /**
      * 用量账本。
      *
      * @param refresh 是否先拉一次上游账本（中转站 {@code /v1/usage}）

@@ -76,7 +76,9 @@ final class Bridge {
         HostTools tools = new HostTools(module, config, STATS, configPort);
         // /health 的 version 是「对外版本」= SDK 版本（版本只有一个）；内核版本只在关于页与诊断里出现
         XiaoiHost host = new XiaoiHost(tools, plus.xiaoi.module.core.SdkInfo.VERSION);
-        McpBridge mcp = new McpBridge(XiaoiToolSet.build(tools), host, STATS, config.token);
+        // 超级岛工具的「官方 JSON 说明」来自内核；bridge 包本身保持纯 JVM，由这里注入
+        McpBridge mcp = new McpBridge(XiaoiToolSet.build(tools, XiaoiCore.safeIslandSpec()),
+                host, STATS, config.token);
         BridgeServer server = new BridgeServer(mcp, BridgeLog.ring(), Bridge::log,
                 Contract.BRIDGE_PORT);
         int port = server.start();

@@ -245,19 +245,63 @@ public final class BridgeTest {
         McpBridge ro = withGate(fake, gate);
 
         T.eq("只读档工具数", 6, ro.toolCount(ToolProfile.READONLY_PROFILE));
-        T.eq("完整档工具数", 9, full.toolCount(ToolProfile.FULL_PROFILE));
+        // 6 只读 + 记忆 / 模型测试 / 写配置 / 超级岛
+        T.eq("完整档工具数", 10, full.toolCount(ToolProfile.FULL_PROFILE));
 
         Map<?, ?> list = (Map<?, ?>) Json.read(full.handle(
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}",
                 ToolProfile.FULL_PROFILE));
         List<?> tools = (List<?>) ((Map<?, ?>) list.get("result")).get("tools");
-        T.eq("完整档末尾是 xiaoai_switch_model", "xiaoai_switch_model",
+        T.eq("完整档末尾是 xiaoai_island", "xiaoai_island",
                 ((Map<?, ?>) tools.get(tools.size() - 1)).get("name"));
 
+        // 官方 JSON 说明由上层注入（bridge 包本身不 import 内核，保持纯 JVM 可测）
+        McpBridge withSpec = new McpBridge(
+                XiaoiToolSet.build(fake, "SPEC-MARKER"), new XiaoiHost(fake, "0.4.0-test"),
+                new StatsCounter(), gate, TOKEN);
+        Map<?, ?> specList = (Map<?, ?>) Json.read(withSpec.handle(
+                "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}",
+                ToolProfile.FULL_PROFILE));
+        List<?> specTools = (List<?>) ((Map<?, ?>) specList.get("result")).get("tools");
+        String islandDesc = String.valueOf(
+                ((Map<?, ?>) specTools.get(specTools.size() - 1)).get("description"));
+        T.ok("工具描述带注入的官方说明", islandDesc.contains("SPEC-MARKER"));
+        T.ok("说明有小标题", islandDesc.contains("miui.focus.param 调用说明"));
         // 只读档调记忆 → 拒绝
         Map<?, ?> denied = (Map<?, ?>) Json.read(ro.handle(call("xiaoai_memory", Json.obj()),
                 ToolProfile.READONLY_PROFILE));
         T.ok("只读档拒绝记忆工具", denied.get("error") != null);
+
+        // ---------------------------------------------------------- 超级岛
+        // 只读档没有它；完整档能调；op 只认三值；幂等键与正文原样到宿主
+        Map<?, ?> noIsland = (Map<?, ?>) Json.read(ro.handle(call("xiaoai_island", Json.obj()),
+                ToolProfile.READONLY_PROFILE));
+        T.ok("只读档拒绝超级岛", noIsland.get("error") != null);
+
+        Map<String, Object> show = Json.obj();
+        show.put("op", "show");
+        show.put("id", "t1");
+        show.put("title", "标题");
+        show.put("text", "正文");
+        Map<?, ?> shown = ok(full, call("xiaoai_island", show));
+        T.eq("超级岛 show 回显 op", "show", shown.get("op"));
+        T.eq("超级岛 delivered", Boolean.TRUE, shown.get("delivered"));
+        T.eq("超级岛参数到达宿主", "show|t1|标题|正文||focus", FakeTools.LAST_ISLAND.get());
+
+        Map<String, Object> plain = Json.obj();
+        plain.put("op", "show");
+        plain.put("style", "plain");
+        ok(full, call("xiaoai_island", plain));
+        T.eq("超级岛 style=plain 透传", "show|||||plain", FakeTools.LAST_ISLAND.get());
+
+        Map<String, Object> badOp = Json.obj();
+        badOp.put("op", "boom");
+        Map<?, ?> rejectedOp = (Map<?, ?>) Json.read(full.handle(call("xiaoai_island", badOp),
+                ToolProfile.FULL_PROFILE));
+        T.ok("超级岛 op 只认三值", rejectedOp.get("error") != null);
+
+        Map<?, ?> probed = ok(full, call("xiaoai_island", Json.obj()));
+        T.eq("超级岛不填 op 默认 probe", "probe", probed.get("op"));
 
         // 读
         Map<String, Object> get = Json.obj();
@@ -604,6 +648,22 @@ public final class BridgeTest {
             m.put("ok", Boolean.TRUE);
             m.put("status", Integer.valueOf(200));
             m.put("reply", "pong");
+            return m;
+        }
+
+        /** 超级岛：记下最后一次参数，返回一个最小响应。 */
+        static final java.util.concurrent.atomic.AtomicReference<String> LAST_ISLAND =
+                new java.util.concurrent.atomic.AtomicReference<String>();
+
+        @Override
+        public Map<String, Object> island(String op, String id, String title, String text,
+                                          String rawParam, String style) {
+            LAST_ISLAND.set(op + "|" + id + "|" + title + "|" + text + "|" + rawParam
+                    + "|" + style);
+            Map<String, Object> m = Json.obj();
+            m.put("ok", Boolean.TRUE);
+            m.put("op", op);
+            m.put("delivered", Boolean.valueOf("show".equals(op)));
             return m;
         }
 

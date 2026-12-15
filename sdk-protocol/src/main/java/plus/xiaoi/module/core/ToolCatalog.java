@@ -39,12 +39,29 @@ public final class ToolCatalog {
     /** 模型连通性测试：发一次最小 chat 请求。不写配置，但会消耗一次极小额度。 */
     public static final String TEST_MODEL = "xiaoai_test_model";
     public static final String SWITCH_MODEL = "xiaoai_switch_model";
+    /**
+     * 超级岛：探活 / 显示 / 收起。
+     *
+     * <p>不是设备控制类工具（不关机、不改设置），只是一条本地通知：跑在小爱进程里，
+     * 用小爱自己的 {@code super_island} 通知渠道投递。可见性由系统决定，工具如实回报
+     * 「投递了什么、系统认没认」，不假装成功。</p>
+     */
+    public static final String ISLAND = "xiaoai_island";
 
     // ------------------------------------------------------------- 记忆操作
 
     public static final String OP_GET = "get";
     public static final String OP_APPEND = "append";
     public static final String OP_REPLACE = "replace";
+
+    // ------------------------------------------------------------- 超级岛操作
+
+    /** 只看能力，不投递。 */
+    public static final String OP_PROBE = "probe";
+    /** 投递（同 id 重复调用即更新同一条岛，不是叠一堆）。 */
+    public static final String OP_SHOW = "show";
+    /** 收起。 */
+    public static final String OP_CLEAR = "clear";
 
     // ------------------------------------------------------------- 参数名
 
@@ -58,6 +75,23 @@ public final class ToolCatalog {
     public static final String ARG_MODEL = "model";
     /** 两步确认的令牌参数名。 */
     public static final String ARG_CONFIRM = "confirmToken";
+    /** 超级岛的幂等键：同 id 重复投递 = 更新同一条。 */
+    public static final String ARG_ID = "id";
+    /** 超级岛右侧大字。 */
+    public static final String ARG_TITLE = "title";
+    /** 超级岛 JSON 原文；给了就原样投递，用来在不重编的前提下校准结构。 */
+    public static final String ARG_RAW = "rawParam";
+    /** 投递形态：plain=普通通知（只靠渠道），focus=带 miui.focus.param。 */
+    public static final String ARG_STYLE = "style";
+
+    // ------------------------------------------------------------- 超级岛投递形态
+
+    /**
+     * 普通通知，只靠 {@code super_island} 渠道让系统渲染成岛（小爱自己的通知工具就是这样）。
+     */
+    public static final String STYLE_PLAIN = "plain";
+    /** 带 {@code miui.focus.param} 的焦点通知。 */
+    public static final String STYLE_FOCUS = "focus";
 
     // ------------------------------------------------------------- 记忆文件
 
@@ -74,7 +108,7 @@ public final class ToolCatalog {
 
     /** 完整档在只读档之外额外暴露的工具（写类 + 有副作用但只在本机的）。 */
     public static final List<String> WRITE_EXTRA = Collections.unmodifiableList(Arrays.asList(
-            MEMORY, TEST_MODEL, SWITCH_MODEL));
+            MEMORY, TEST_MODEL, SWITCH_MODEL, ISLAND));
 
     /**
      * 给工具名加命名空间前缀。

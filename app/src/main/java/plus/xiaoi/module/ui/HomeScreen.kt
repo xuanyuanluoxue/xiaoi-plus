@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -402,11 +403,13 @@ private fun StatusBanner(ok: Boolean, title: String, body: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // 左边固定用品牌图形「轩」（自带两色，tint 用 Unspecified 保留原色）；
+            // 状态好/坏靠下面的标题颜色和卡片底色区分。
             Icon(
-                if (ok) XiaoiIcons.CheckCircle else XiaoiIcons.Error,
+                XiaoiIcons.Xuan,
                 contentDescription = null,
-                tint = if (ok) content else MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(28.dp),
+                tint = Color.Unspecified,
+                modifier = Modifier.size(32.dp),
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(

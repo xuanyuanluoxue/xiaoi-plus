@@ -10,7 +10,7 @@
 | 坐标 | 内容 | 体积 |
 |---|---|---|
 | `plus.xiaoi:xiaoi-sdk-protocol:0.6.0` | 契约常量、`ToolCatalog`（工具名 / 参数 / 档位）、配置端口、JSON、错误目录、`SdkInfo`、`UsageRecord` | ~17 KB |
-| `plus.xiaoi:xiaoi-sdk-client:0.6.0` | MCP JSON-RPC 客户端 + `HostTools`（9 个工具的强类型封装） | ~18 KB |
+| `plus.xiaoi:xiaoi-sdk-client:0.6.0` | MCP JSON-RPC 客户端 + `HostTools`（10 个工具的强类型封装） | ~18 KB |
 | `plus.xiaoi:xiaoi-sdk-server:0.6.0` | MCP 服务端：HTTP 监听、JSON-RPC 分发、工具注册表、写操作确认闸门 | ~30 KB |
 | `plus.xiaoi:xiaoi-sdk-xiaoi:0.6.0` | 小爱宿主适配层：单文件配置（`XiaoiConfig` / `ConfigStore`）+ 安装角色协商（`Owner` / `Negotiation`）+ 用量账本（`UsageLedger` / `UsageProbe`） | ~12 KB |
 | `plus.xiaoi:xiaoi-sdk-native:0.6.0` | 内核的 JNI 入口 `plus.xiaoi.sdk.kernel.XiaoiCore` + 预编译 `libxiaoi_jni.so`（3 个 ABI） | ~0.4 MB |
@@ -57,7 +57,7 @@ dependencies {
 |---|---|
 | `McpClient` | **通用 MCP**（JSON-RPC 2.0），任何兼容端点都能用；支持工具档位（`?profile=`） |
 | `BridgeClient` | 在通用之上加**本项目的宿主端点**：`/health`、`/logs`、`/stats`，以及「工具名列表」「设备动作是否可用」 |
-| `HostTools` | **9 个 MCP 工具**的强类型封装，写类自动走 full 档并代做两步确认 |
+| `HostTools` | **10 个 MCP 工具**的强类型封装，写类自动走 full 档并代做两步确认 |
 
 ### 最小用法
 
@@ -99,7 +99,7 @@ McpClient.Result call = b.mcp().toolsCall("xiaoai_status", "{}");
 界面与导出都读它，**不要在调用方写死版本号**；`SdkInfo.VERSION` 与 `gradle.properties` 的
 `sdkVersion` 不一致时，`ContractTest` 会直接失败。
 
-### `HostTools`（9 个工具）
+### `HostTools`（10 个工具）
 
 ```java
 HostTools t = HostTools.loopback(token);          // 或 HostTools.of(host, port, token)
@@ -128,6 +128,7 @@ t.switchModel("deepseek-chat");                   // 写 config.json 并热更�
 | `xiaoai_memory` | 完整 | `memoryOverview` / `memorySection` / `memoryAppend` / `memoryReplace` |
 | `xiaoai_test_model` | 完整 | `testModel(endpoint, apiKey, model)`（空串表示用当前配置） |
 | `xiaoai_switch_model` | 完整 | `switchModel(...)` |
+| `xiaoai_island` | 完整 | `island(op, id, title, text, rawParam, style)` / `islandProbe()`；`probe` 另带回 `spec` / `sampleParam` / `docUrl` |
 
 - 名字、参数、档位都在 `ToolCatalog`（`sdk-protocol`）里，不要在调用方手写字符串。
 - 写类工具需要 `?profile=full`：`HostTools` 自动选档，直接用 `McpClient` 时必须显式传。

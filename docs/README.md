@@ -4,7 +4,7 @@
 > 每个「已验证」必须附日志 / 命令输出 / 截图，未验证的写进「未验证」，不写成肯定句。
 > 涉及设备行为的注明机型 / 小爱版本 / 框架版本。
 >
-> 当前发布：**APK 1.0.7-20261214（versionCode 14）· SDK 0.6.0 · 内核 0.2.0**
+> 当前发布：**APK 1.0.8-20261215（versionCode 17）· SDK 0.6.0 · 内核 0.2.0**
 
 ## 先看这三份
 
@@ -12,7 +12,7 @@
 |---|---|
 | [v1.0.md](v1.0.md) | **当前实现总览 + 真机证据 + 限制清单** |
 | [architecture.md](architecture.md) | 模块分层、依赖方向、数据流、分层禁区 |
-| [bridge.md](bridge.md) | MCP 服务端（8771）：档位、9 个工具、写闸门、注册机制、限制 |
+| [bridge.md](bridge.md) | MCP 服务端（8771）：档位、10 个工具、写闸门、注册机制、超级岛、限制 |
 
 ## 行为与界面
 
@@ -20,6 +20,7 @@
 |---|---|
 | [ui.md](ui.md) | 页面结构、数据来源、M3 Expressive 约束、已知待收口 |
 | [ROADMAP.md](ROADMAP.md) | 现状、下一版必解项、已知风险 |
+| [super-island.md](super-island.md) | 超级岛：官方 `param_v2` 结构、模板选择、真机证据、边界 |
 
 ## SDK（对外契约，Apache-2.0）
 
@@ -29,12 +30,14 @@
 | [sdk-xiaoi.md](sdk-xiaoi.md) | 配置与协商层设计：单文件配置、安装协商、Rust/Java 分工 |
 | [sdk-integration.md](sdk-integration.md) | 集成指南：拿哪些坐标、怎么起服务端、两步确认、检查表 |
 | [rust-integration.md](rust-integration.md) | 内核结构、JNI 映射、工具链安装与新版本接入 |
+| [../rust/README.md](../rust/README.md) | 内核源码目录（`rust/`）的入口说明：构建链、两套版本号、边界 |
 
 ## 发布说明（按版本）
 
 | 文档 | 内容 |
 |---|---|
-| [release-1.0.7.md](release-1.0.7.md) | **当前版本**：去掉到不了付款页的 GitHub 赞助行，支持页只剩爱发电 + 微信收款码 |
+| [release-1.0.8.md](release-1.0.8.md) | 最近一次发布：超级岛（`xiaoai_island`）+ 超级岛测试页、模型测试页、轩图标 |
+| [release-1.0.7.md](release-1.0.7.md) | 去掉到不了付款页的 GitHub 赞助行，支持页只剩爱发电 + 微信收款码（已被 1.0.8 取代） |
 | [release-1.0.6.md](release-1.0.6.md) | 关于页新增「支持」二级页（已被 1.0.7 取代） |
 | [release-1.0.5.md](release-1.0.5.md) | 1.0.5 修「未配置」；1.0.5-20261214 加本地计数、MCP 9 工具、动效与下拉刷新 |
 | [release-1.0.4.md](release-1.0.4.md) | 1.0.4：`sdk-server` 抽出、安装协商、集成指南与示例 |

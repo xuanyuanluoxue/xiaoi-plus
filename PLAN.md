@@ -1,9 +1,27 @@
 # PLAN — 交接
 
-> 更新 2026-12-14 · 分支 `feat/sdk-xiaoi` · 当前发布 **APK 1.0.7-20261214（versionCode 14）+ SDK 0.6.0**
-> 真机证据与限制全文见 [docs/v1.0.md](docs/v1.0.md)；发布说明见 [docs/release-1.0.7.md](docs/release-1.0.7.md)。
+> 更新 2026-12-15 · 分支 `feat/sdk-xiaoi` · 当前发布 **APK 1.0.8-20261215（versionCode 17）+ SDK 0.6.0**
+> 超级岛专题（结构 / 内核 / 真机证据 / 边界）见 [docs/super-island.md](docs/super-island.md)。
 
-## 1. 本轮做了什么（1.0.6-20261214）
+## 0. 本轮（超级岛进内核 + 增强页两个入口）
+
+| 项 | 状态 |
+|---|---|
+| 增强页新增「模型测试」「超级岛测试」两个二级页 | ✅ 真机截图复核 |
+| MCP 第 10 个工具 `xiaoai_island`（probe / show / clear） | ✅ `tools/list` 返 10 个，末尾是它 |
+| 按小米官方文档修正 `miui.focus.param`（`param_v2` + 必传 `business`） | ✅ 屏幕上真的出现岛（收起态胶囊 + 展开态卡片） |
+| 参数结构 / 预填样例 / 官方说明编进内核 `rust/xiaoi-core/src/island.rs` | ✅ `cargo test` 46 通过 |
+| JNI 四个符号 + `XiaoiCore.safeIsland*` 安全包装 | ✅ 真机 `coreReady=true`，`sampleParam` 可解析 |
+| MCP 工具描述内嵌官方 JSON 说明（由 `Bridge` 注入，保持 bridge 纯 JVM） | ✅ 描述 1875 字 |
+| 测试页预填 JSON + 「用这段 JSON 触发」 | ✅ 点一下即上岛 |
+| `bash tests/run.sh` | ✅ 478 通过 / 0 失败 |
+| debug 包 + `adb install -r -d` 强制安装 | ✅ `flags=[ DEBUGGABLE … ]` |
+| 版本号 | 发布 `versionName=1.0.8-20261215` / `versionCode=17`（开发期曾沿用 1.0.5-20261214 / 16） | ✅ |
+| 图标 | 应用图标换成「轩」字形（自适应 + 单色）；主页横幅左侧改用 `XiaoiIcons.Xuan` | ✅ 真机截图在 `artifacts/icon/` |
+| 发布 | `:app:assembleRelease` → `artifacts/xiaoi-plus-1.0.8-20261215.apk`（10,219,709 字节）+ `.sha256`；真机复核 `versionCode=17` / `1.0.8-20261215` | ✅ |
+| Release | tag `v1.0.8-20261215` + GitHub Release（APK + `.sha256`），说明见 `docs/release-1.0.8.md` | ✅ |
+
+## 1. 上一轮（1.0.6 / 1.0.7-20261214）
 
 | 项 | 状态 |
 |---|---|
@@ -11,7 +29,7 @@
 | 1.0.6 的 GitHub 赞助行是死链（账号未开通），1.0.7 删除 | ✅ |
 | 版本号：`versionName=1.0.7-20261214` / `versionCode=14` | ✅ |
 | `:app:assembleRelease` | ✅ BUILD SUCCESSFUL |
-| `bash tests/run.sh` | ✅ 467 通过 / 0 失败 + 示例 OK（`cargo test` 本版未重跑：`rust/` 没动） |
+| `bash tests/run.sh` | ✅ 475 通过 / 0 失败 + 示例 OK（`cargo test` 本版未重跑：`rust/` 没动） |
 | APK 落地 `artifacts/xiaoi-plus-1.0.7-20261214.apk` + `.sha256` | ✅ 10,163,089 字节 |
 | tag `v1.0.6-20261214` / `v1.0.7-20261214` + GitHub Release | ✅ 已推远端 `xuanyuanluoxue/xiaoi-plus` |
 

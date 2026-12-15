@@ -20,13 +20,45 @@ Xposed 模块入口必须是 `XposedModule` 的 JVM 子类（框架用 `Class.fo
 rust/
 ├── Cargo.toml            workspace
 ├── .cargo/config.toml    交叉编译 linker + 16KB 页对齐
-├── xiaoi-core/           纯逻辑，零依赖（进 .so）：version.rs / policy.rs / prompt.rs
+├── xiaoi-core/           纯逻辑，零依赖（进 .so）：version.rs / policy.rs / prompt.rs / island.rs
 └── xiaoi-jni/            JNI 桥，cdylib → libxiaoi_jni.so
 ```
 
 Java 侧 `plus.xiaoi.sdk.kernel.XiaoiCore`（`:sdk-native`）只做三件事：拿类名、`Class.forName`、`hook()`。
-0.4.0 起内核从 `:hook` 搬到 SDK：JNI 入口 + 预编译 `.so` 一起打进 `xiaoi-sdk-native` 的 AAR，
+0.4.0 起内核从 `:hook` 搬到 SDK：JNI 入口 + `.so` 一起打进 `xiaoi-sdk-native` 的 AAR，
 宿主与壳都用它，但谁都不用（也不能）依赖 GPL 的 hook 实现。
+
+### 源码从哪来、产物去哪
+
+| 环节 | 事实 |
+|---|---|
+| 源码位置 | **本仓库** `rust/`（`git ls-files rust` 有 11 个文件，含 `Cargo.lock`） |
+| 仓库里有没有 `.so` | **没有**：`git ls-files '*.so'` = 0，`sdk-native/src/main/jniLibs` 不存在 |
+| APK 用的内核哪来的 | 构建期 `:sdk-native:buildRust`（cargo 交叉编译 3 个 target）→ `build/generated/rustJniLibs/` |
+| `:app` / `:hook` 怎么拿 | `implementation(project(":sdk-native"))`——编源码，不是拉预编译包 |
+| 什么时候才「预编译」 | `publish` 打 `xiaoi-sdk-native` AAR 时把 `.so` 装进去；这是**AAR 使用者**的体验 |
+
+所以「APK 依赖已构建好的内核」这个说法不成立：改一行 `island.rs`，下一次 `assembleRelease`
+就会重编 `.so`（`buildRust` 把 `rust/*/src`、`Cargo.toml`、`Cargo.lock`、`.cargo/config.toml`
+都当作输入）。内核自己的入口文档见 [rust/README.md](../rust/README.md)。
+
+### 两套版本号
+
+`sdkVersion`（0.6.0）是**唯一对外版本**；内核 crate 版本（`rust/Cargo.toml`，0.2.0）不对外，
+只出现在日志与关于页的诊断信息里。`.so` 随 APK 打包，不存在「旧库配新 Java」的错配窗口，
+所以给内核补能力不必每次起新号（2026-12 的 `island` 模块就是这么加的）。
+
+### 导出符号（19 个）
+
+| 组 | 符号 |
+|---|---|
+| 版本 | `nativeVersion` `nativeSupportedList` `nativeIsSupported` `nativeEnsureVersion` `nativeClassFor` |
+| 改写策略 | `nativeOverride` `nativeIsActive` `nativeSlotCount` `nativeSupportsVision` `nativeProviderId` |
+| 提示词 | `nativePromptMerge` `nativePromptRender` `nativePromptExitCount` `nativePromptExitClass` `nativePromptExitMethod` |
+| 超级岛 | `nativeIslandParam` `nativeIslandSample` `nativeIslandSpec` `nativeIslandDocUrl` |
+
+超级岛这组的 Java 包装是 `XiaoiCore.safeIslandParam/Sample/Spec/DocUrl`，说明文本与
+`param_v2` 结构都在 `rust/xiaoi-core/src/island.rs` 里，Java 侧不留第二份。
 
 ## 产物
 
@@ -137,7 +169,7 @@ xiaoi+ : 配置未启用或不完整，保持默认行为
 ## 测试
 
 ```
-cargo test          → 40 项（xiaoi-core 36 + xiaoi-jni 4）
+cargo test          → 46 项（xiaoi-core 41 + xiaoi-jni 5）
 bash tests/run.sh   → 467 项 + examples/sdk-demo
 ```
 

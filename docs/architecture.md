@@ -2,19 +2,20 @@
 
 > 面向改代码的人。这里只写**现在**的分层、不变量与禁区，版本沿革看 `git log` 与 `docs/release-*`。
 > 内容以 `settings.gradle.kts`、各模块 `build.gradle.kts` 与源码为准；当前发布为
-> **APK 1.0.5-20261214（versionCode 12）+ SDK 0.6.0**。
+> **APK 1.0.8-20261215（versionCode 17）+ SDK 0.6.0**。
 
 ## 1. 四条不变量
 
 1. **版本只有一个**：对外版本是 `sdkVersion`（`SdkInfo.VERSION`，当前 `0.6.0`）。协议层 + 内核 +
-   宿主适配层一起发版；APK 的 `versionName` 是壳的版本，独立演进（当前 `1.0.5-20261214`）。
+   宿主适配层一起发版；APK 的 `versionName` 是壳的版本，独立演进（当前 `1.0.8-20261215`）。
 2. **配置只有一个真相**：`<小爱 filesDir>/xiaoi-plus/config.json`。hook 与小爱同 uid，直接读写。
    例外只有 `bridge` / `token` 两个键——它们存在 App 侧 `SharedPreferences`，
    读取时由 `ConfigChannel.overlay` 覆盖文件值。**通道的开关不能放在通道后面。**
 3. **APP 是壳**：界面只做交互与展示，配置与工具调用全部经 `BridgeRepo` → `sdk-client`。
    `app` 里不拼 HTTP、不解析 JSON、不 import `plus.xiaoi.module.hook.*`。
-4. **纯逻辑先想 Rust**：版本映射、改写决策、提示词合并这类「算出来是什么」的逻辑在
-   `rust/xiaoi-core`，Java 侧不复制第二份判断；HTTP / JSON / JNI 胶水留在 Java。
+4. **纯逻辑先想 Rust**：版本映射、改写决策、提示词合并、**超级岛参数（`param_v2`）**这类
+   「算出来是什么」的逻辑在 `rust/xiaoi-core`，Java 侧不复制第二份判断；HTTP / JSON / JNI 胶水
+   留在 Java。反过来：需要 `Context` 的事（发通知、读系统设置）一定不在内核里。
 
 ## 2. 模块与依赖
 
@@ -50,11 +51,11 @@
 | `sdk-xiaoi` | Java 8 jar | Apache-2.0 | `ConfigStore` / `XiaoiConfig`（单文件配置）、`Owner` + `Negotiation`（安装协商）、`UsageLedger` + `UsageProbe`（用量账本与探针） | Android / Xposed |
 | `sdk-server` | Java 8 jar | Apache-2.0 | `HttpServer` / `HttpIo`（HTTP/1.1 简化实现）、`McpBridge`（JSON-RPC 分发）、`ToolRegistry`、`WriteGate`、`LogRing`、`StatsCounter` | 认识任何小爱工具名 |
 | `sdk-native` | AAR | Apache-2.0 | `plus.xiaoi.sdk.kernel.XiaoiCore` + `arm64-v8a` / `armeabi-v7a` / `x86_64` 三个 `.so` | 业务逻辑；无模块依赖 |
-| `rust/xiaoi-core` | Rust crate | Apache-2.0 | `version.rs` 版本映射、`policy.rs` 改写决策、`prompt.rs` 提示词合并与渲染 | I/O、Android、unsafe |
+| `rust/xiaoi-core` | Rust crate | Apache-2.0 | `version.rs` 版本映射、`policy.rs` 改写决策、`prompt.rs` 提示词合并与渲染、`island.rs` 超级岛参数（`param_v2`）与官方 JSON 说明 | I/O、Android、unsafe |
 | `rust/xiaoi-jni` | Rust cdylib | Apache-2.0 | JNI 导出符号 → `libxiaoi_jni.so` | 业务逻辑 |
 | `hook` | Java 17 library | GPL-3.0 | `XposedModule` 入口、`HookInstaller`、`UsageHook`、`Bridge` + `bridge/*`（工具集） | 依赖 app、Compose |
 | `app` | Kotlin / Compose | GPL-3.0 | 三页一级 + 七个二级页、`BridgeRepo`、导出、根权限探针 | 拼 HTTP、解析 JSON、import hook |
-| `tests` | 纯 JVM | GPL-3.0 | `bash tests/run.sh` 的 467 条断言（无 JUnit） | 依赖 Android |
+| `tests` | 纯 JVM | GPL-3.0 | `bash tests/run.sh` 的 478 条断言（无 JUnit） | 依赖 Android |
 | `examples/sdk-demo` | 纯 JVM | Apache-2.0 | 第三方用 SDK 起一个 MCP 服务端的最小可运行示例 | — |
 | `baselineprofile` | `com.android.test` | GPL-3.0 | 采集 baseline profile；不进 APK | — |
 
@@ -141,7 +142,7 @@ plus.xiaoi.sdk.kernel.XiaoiCore.nativeVersion()
 | `8.2.81.10409` | `sm.a` | ✅ | ✅ | ✅ | 未验证 | `docs/v0.4` |
 | `8.2.90.11316` | `sm.a` | ✅ | ✅ | ✅ | ✅（`qm.i.q`） | `docs/v1.0.md` |
 
-「✅」= 真机看到日志或数据。用量采集是本版（1.0.5-20261214）才挂上的，老版本是否同构**未验证**。
+「✅」= 真机看到日志或数据。用量采集是 1.0.5-20261214 才挂上的，老版本是否同构**未验证**。
 
 ## 7. 扩展点
 

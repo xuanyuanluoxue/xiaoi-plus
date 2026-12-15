@@ -3,7 +3,7 @@
 > 模块跑在小爱进程里，顺手在 `127.0.0.1:8771` 开一个 MCP 服务端，并把自己注册进小爱的
 > 「个人 MCP 服务」。三处（界面 / curl / 小爱自己）问的是同一个问题：
 > **模块现在到底装上了没有、配的是什么、最近发生了什么。**
-> 协议版本 `2025-03-26`（`Contract.MCP_PROTOCOL`），工具 6 个只读 + 3 个完整档。
+> 协议版本 `2025-03-26`（`Contract.MCP_PROTOCOL`），工具 6 个只读 + 4 个完整档。
 
 ## 是什么
 
@@ -58,7 +58,7 @@
 | 档位 | 怎么进 | 工具 |
 |---|---|---|
 | `readonly`（默认） | 不带参数，或带任何其它值 | `status` / `config` / `logs` / `stats` / `prompt` / `usage` |
-| `full` | 必须显式 `?profile=full` | 上面 6 个 + `memory` / `test_model` / `switch_model` |
+| `full` | 必须显式 `?profile=full` | 上面 6 个 + `memory` / `test_model` / `switch_model` / `island` |
 
 默认只读是刻意的：URL 写错、参数漏传、别人抄了一段配置，失败方向都应该是「少给权限」。
 小爱自动注册用的就是 `?profile=readonly`。在只读档调完整档工具会**明确报错**，不静默降级：
@@ -67,7 +67,7 @@
 工具 xiaoai_memory 不在 readonly 档位内；需要 ?profile=full
 ```
 
-## 工具（6 只读 + 3 完整）
+## 工具（6 只读 + 4 完整）
 
 | 工具 | 档位 | 参数 | 返回要点 |
 |---|---|---|---|
@@ -80,9 +80,98 @@
 | `xiaoai_memory` | 完整 | `file` / `op`(get\|append\|replace) / `section` / `text` / `limit` / `confirmToken` | 按 `##` 小节读写 `MEMORY.md` / `outline.md` |
 | `xiaoai_test_model` | 完整 | `endpoint` / `apiKey` / `model`（不填＝用当前配置） | 真发一次最小 chat 请求：`ok` / `status` / `ms` / `reply` / `error`。不写配置、不需要确认令牌，但会消耗一次极小额度，所以**不在只读档** |
 | `xiaoai_switch_model` | 完整 | `model` / `marker` / `promptText` / `promptMode` / `endpoint` / `apiKey` / `enabled` / `vision` / `forceUnsupported` / `confirmToken` | 写配置并热更新（`hotReloaded`） |
+| `xiaoai_island` | 完整 | `op`(probe\|show\|clear) / `id` / `title` / `text` / `rawParam` / `style`(focus\|plain) | 用小爱自己的 `super_island` 渠道投递 / 更新 / 收起一条岛；见下一节 |
 
 工具名、参数名、档位这些字符串只在 `sdk-protocol` 的 `ToolCatalog` 定义一次，
 属于对外契约，**只增不改**；真要改名，旧名保留为别名。
+
+### 超级岛（`xiaoai_island`）
+
+**它调的不是某个「岛 API」。** 设备上的 `miui.dynamicisland.IDynamicIslandService` 只做任务延展动画
+（`setWillStartFreeFormAnim` / `clearDynamicIslandInfo` / 元素转场监听），调它画不出卡片。
+真正的岛由 SystemUI 按**通知**渲染，契约是通知 extras 里的一组 `miui.focus.*` 键 + App 注册的岛渠道。
+
+关键一步是：`super_island`（渠道名「小米超级岛」，importance 4）是**小爱自己**注册的渠道。
+本模块的代码跑在小爱进程里、投递用的是小爱的 uid，所以出去的通知天然是「小爱发的」，
+不需要另走开发者白名单。这是这条链路能成立的全部前提。
+
+| op | 作用 | 副作用 |
+|---|---|---|
+| `probe`（默认） | 系统开没开岛、焦点通知协议版本与含义、焦点通知权限、小爱有没有 `super_island` 渠道、通知是否被关；另带回 `spec`（官方 JSON 说明）、`sampleParam`（可直接投递的样例）、`docUrl` | 无 |
+| `show` | 投递/更新一条岛；同 `id` 重复调用是更新，不叠加 | 会留下一条通知 |
+| `clear` | 收起 | 幂等 |
+
+投递的 extras：
+
+- `miui.focus.param`：按官方结构构建的 JSON（见下）；
+- `miui.focus.pics`：`Bundle`，`param_v2` 里 `picInfo.pic` 引用的那张图（模块现画一个位图，
+  不依赖资源 id——`setSmallIcon(int)` 的资源 id 是按**发通知的包**解析的，指向 `android` 会落空）。
+
+`style=plain` 时不带任何 `miui.focus.*`，只走渠道；那等于普通通知，不会上岛。
+
+### `miui.focus.param` 的权威结构
+
+以小米官方《开发指南》（`dev.mi.com/xiaomihyperos/documentation/detail?pId=2131`）为准：
+
+```
+{ "param_v2": {
+    "protocol": 1, "business": "…",
+    "ticker": "…", "aodTitle": "…",
+    "param_island": {
+      "islandProperty": 1, "highlightColor": "#3482FF",
+      "bigIslandArea":  { "imageTextInfoLeft": { type, picInfo, textInfo } },
+      "smallIslandArea": { "picInfo": { type, pic } } },
+    "baseInfo": { "type": 1, "title": "…", "content": "…", "colorTitle": "…" } } }
+```
+
+必传项：`business`、`param_island`、`bigIslandArea`、`smallIslandArea`。内层组件字段以
+《小米超级岛通知模板库》为准——`textInfo` 的强调色开关叫 `showHighlightColor`，
+开发指南示例里写的 `useHighLight` 是旧名。
+
+本仓库早前那版把 `param_island` 放在**顶层**、又漏了 `param_v2` 与 `business`；系统照样收下并标成
+`focusType=PARAMS`，但**不画岛**。这就是「投递成功却看不见」的唯一原因。
+
+### 参数编译在内核里
+
+那段 JSON 不是 Java 拼的：它在 `rust/xiaoi-core/src/island.rs`
+（`param(title, content)` / `sample()` / `spec()`），经 `xiaoi-jni` 的四个符号
+（`nativeIslandParam` / `nativeIslandSample` / `nativeIslandSpec` / `nativeIslandDocUrl`）
+暴露成 `XiaoiCore.safeIslandParam()` 等包装。
+
+- `hook/.../IslandNotifier.java` 只做「用小爱的 uid 把通知投出去」——投递必须有 `Context`，
+  进不了内核；参数从内核取，**Java 侧没有第二份 JSON**（内核不可用就报错、不投递）。
+- **MCP 工具描述**里内嵌了同一份官方说明：`Bridge` 取 `XiaoiCore.safeIslandSpec()`，
+  经 `XiaoiToolSet.build(tools, islandSpec)` 注入到 `xiaoai_island` 的 `description`。
+  这样任何 MCP 客户端（含模型）拿到 `tools/list` 就知道字段怎么填。
+  之所以用**注入**而不是让 `XiaoiToolSet` 直接 import 内核：`hook/.../bridge` 在
+  `tests/run.sh` 里按**纯 JVM** 编译，import `sdk-native`（依赖 `android.os.Build`）会打破这条不变量。
+
+**为什么不做两步确认**：它不是破坏性动作，而且「MCP 触发超级岛」如果每弹一次都要先换一次
+确认令牌，等于不能触发。幂等键由 `id` 承担。
+
+**诚实边界**：
+
+- 工具拿不到「画没画出来」的回执，`visible` 一律 `unknown`；
+- `business` / `protocol` 文档只说明用途、没给枚举，本实现取 `xiaoi` / `1`；
+- 想换模板就用 `rawParam` 传整段 JSON，模块原样投递（返回 `paramSource=raw`）。
+
+真机实测（M332BF / Android 17 / OS 4.0.11.0.XHPCNXM）：
+
+```
+op=probe  → deviceIslandEnabled=true  deviceFeatureIsland=true
+            focusProtocol=3 (OS3 超级岛)  focusPermission=granted
+            channelExists=true (super_island, importance 4)  notificationsEnabled=true
+op=show   → ok=true  delivered=true  channel=super_island  paramSource=official
+dumpsys   → NotificationRecord(... pkg=com.miui.voiceassist ... channel=super_island
+                                                          ... focusType=PARAMS)
+屏幕       → 状态栏左上角出现「图标 + 小爱plus」胶囊；点开后展开成大岛卡片
+            （前置小字「超级岛测试」+ 蓝色大字「小爱plus」）
+对照       → 同样的内容用 style=plain 重投：只有状态栏小图标，不上岛
+```
+
+`focusPermission` 走官方查询接口：`content://miui.statusbar.notification.public` 的
+`canShowFocus` 调用，返回 `granted` / `denied` / `unknown`——「系统说不行」和「问不到」
+是两回事，所以分三态，后者不当成没权限。
 
 ### `xiaoai_usage` 的四份数
 
@@ -203,7 +292,8 @@ tool=cli  command=xiaoi-plus__xiaoai_status {}  duration_ms=26
 | 注册可能失败 | 小爱看不到我们的工具 | 端口仍可用；重启小爱再试 |
 | 记忆写无文件锁 | 两个客户端同时写会 last-write-wins | 低频场景可接受 |
 | 仅 HTTP/1.1 简化实现 | 不支持 SSE / chunked / TLS | 本机回环够用 |
-| 写操作只有配置与记忆 | 设备动作面 `agent=down` | 非幂等动作上线前要补幂等键 |
+| 写操作只有配置 / 记忆 / 超级岛 | 设备动作面 `agent=down` | 非幂等动作上线前要补幂等键 |
+| 岛没有「已显示」回执 | 只能靠眼睛确认 | 官方无回执接口，`visible` 恒为 `unknown` |
 
 ---
 

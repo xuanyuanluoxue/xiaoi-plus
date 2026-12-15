@@ -136,6 +136,37 @@ public final class HostTools {
         return mcp.toolsCall(toolName(ToolCatalog.TEST_MODEL), args, ToolCatalog.PROFILE_FULL);
     }
 
+    /**
+     * 超级岛：探活 / 显示 / 收起。
+     *
+     * <p>只有 {@code show} 有副作用（投递一条本地通知），而且不是破坏性的：同 {@code id}
+     * 重复调用是「更新那一条」，{@code clear} 就收起。所以**不走两步确认**——
+     * 否则「MCP 触发超级岛」每弹一次都要先换一次令牌，等于不能触发。</p>
+     *
+     * @param op       {@code probe} / {@code show} / {@code clear}
+     * @param id       幂等键；空串用服务端默认
+     * @param title    右侧大字；空串用服务端默认
+     * @param text     正文；空串用服务端默认
+     * @param rawParam 岛 JSON 原文；非空则原样投递（校准结构用）
+     * @param style    {@code focus}（默认，带 {@code miui.focus.param}）或 {@code plain}（只靠渠道）
+     */
+    public McpClient.Result island(String op, String id, String title, String text,
+                                   String rawParam, String style) {
+        Map<String, Object> args = Json.obj();
+        args.put(ToolCatalog.ARG_OP, op == null ? ToolCatalog.OP_PROBE : op);
+        if (id != null && id.length() > 0) args.put(ToolCatalog.ARG_ID, id);
+        if (title != null && title.length() > 0) args.put(ToolCatalog.ARG_TITLE, title);
+        if (text != null && text.length() > 0) args.put(ToolCatalog.ARG_TEXT, text);
+        if (rawParam != null && rawParam.length() > 0) args.put(ToolCatalog.ARG_RAW, rawParam);
+        if (style != null && style.length() > 0) args.put(ToolCatalog.ARG_STYLE, style);
+        return mcp.toolsCall(toolName(ToolCatalog.ISLAND), args, ToolCatalog.PROFILE_FULL);
+    }
+
+    /** 只探活，不投递。 */
+    public McpClient.Result islandProbe() {
+        return island(ToolCatalog.OP_PROBE, null, null, null, null, null);
+    }
+
     /** 工具清单。{@code profile} 为空时用服务端默认档。 */
     public McpClient.Result toolsList(String profile) {
         return mcp.toolsList(profile);

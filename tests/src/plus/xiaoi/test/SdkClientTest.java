@@ -257,7 +257,10 @@ public final class SdkClientTest {
                     Boolean.valueOf(ht.writeConfig(new java.util.LinkedHashMap<String, Object>()).ok));
 
             T.eq("只读档工数", Integer.valueOf(6), ToolCatalog.READONLY.size());
-            T.eq("写类额外工数（含仅本机的模型测试）", Integer.valueOf(3), ToolCatalog.WRITE_EXTRA.size());
+            T.eq("写类额外工数（记忆/模型测试/写配置/超级岛）", Integer.valueOf(4),
+                    ToolCatalog.WRITE_EXTRA.size());
+            T.ok("超级岛在写类档位里", ToolCatalog.WRITE_EXTRA.contains(ToolCatalog.ISLAND));
+            T.ok("超级岛不在只读档位里", !ToolCatalog.READONLY.contains(ToolCatalog.ISLAND));
             T.eq("工具前缀", "svc__xiaoai_status",
                     ToolCatalog.withPrefix("svc__", ToolCatalog.STATUS));
 

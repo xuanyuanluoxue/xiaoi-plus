@@ -2,6 +2,7 @@
 package plus.xiaoi.module.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -159,6 +160,34 @@ object XiaoiIcons {
             960f,
             "M 0 960 m 422 -232 l 207 -248 H 469 l 29 -227 l -185 267 h 139 l -30 208 Z M 320 880 l 40 -280 H 160 l 360 -520 h 80 l -40 320 h 240 L 400 880 h -80 Z m 151 -390 Z",
         )
+    }
+
+    /**
+     * 品牌图形「轩」：像素字形矢量（用户提供的参考图 32×32 网格重建，去掉背景）。
+     *
+     * <p>双色扁平：底层整块剪影 `#03B5FF`（青），上层填充 `#595FB5`（紫），都用 evenOdd 挖孔，
+     * 这样相邻边不会在抗锯齿时露白缝。与启动器图标前景 `ic_launcher_foreground.xml` 是同一份几何。
+     * 它不是 Material Symbols，用法要 `tint = Color.Unspecified` 保留自带两色。</p>
+     */
+    val Xuan: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Xuan",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 32f,
+            viewportHeight = 32f,
+        ).apply {
+            addPath(
+                pathData = addPathNodes("M9,0L9,3L32,3L32,9L29,9L29,11L32,11L32,17L29,17L29,32L23,32L23,17L17,17L17,19L21,19L21,25L17,25L17,32L11,32L11,25L3,25L3,19L11,19L11,17L3,17L3,9L0,9L0,3L3,3L3,0ZM9,9L9,11L11,11L11,9ZM23,11L23,9L17,9L17,11Z"),
+                pathFillType = PathFillType.EvenOdd,
+                fill = SolidColor(Color(0xFF03B5FF)),
+            )
+            addPath(
+                pathData = addPathNodes("M16,31L12,31L12,24L4,24L4,20L12,20L12,16L4,16L4,8L1,8L1,4L4,4L4,1L8,1L8,4L31,4L31,8L28,8L28,12L31,12L31,16L28,16L28,31L24,31L24,16L16,16L16,20L20,20L20,24L16,24ZM24,12L24,8L16,8L16,12ZM8,12L12,12L12,8L8,8Z"),
+                pathFillType = PathFillType.EvenOdd,
+                fill = SolidColor(Color(0xFF595FB5)),
+            )
+        }.build()
     }
 
     /** 960 视口的 Symbol（所有 Material Symbols 都是这个坐标系，y 已在生成时抬到 0..960）。 */

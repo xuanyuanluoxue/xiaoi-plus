@@ -36,11 +36,25 @@ public final class XiaoiToolSet {
     /** 模型连通性测试。不是只读（会消耗一次极小额度），所以只在完整档。 */
     public static final String T_TEST_MODEL = "xiaoai_test_model";
     public static final String T_SWITCH_MODEL = "xiaoai_switch_model";
+    /** 超级岛：探活 / 投递 / 收起。跑在小爱进程里，用小爱自己的岛渠道。 */
+    public static final String T_ISLAND = "xiaoai_island";
 
     private XiaoiToolSet() {}
 
     /** 构建整套工具（顺序即 {@code tools/list} 的顺序）。 */
     public static ToolRegistry build(XiaoiTools tools) {
+        return build(tools, "");
+    }
+
+    /**
+     * 构建整套工具，并把「官方 JSON 说明」塞进超级岛工具的描述里。
+     *
+     * <p>说明文本由调用方注入而不是在这里 import 内核：本包（{@code hook.bridge}）
+     * 在 {@code tests/run.sh} 里是**纯 JVM** 编译的，import {@code sdk-native}
+     * （依赖 {@code android.os.Build}）会直接把那条不变量打破。说明的来源只有一个：
+     * 内核的 {@code safeIslandSpec()}，由 {@code Bridge} 取来传进来。</p>
+     */
+    public static ToolRegistry build(XiaoiTools tools, String islandSpec) {
         if (tools == null) throw new IllegalArgumentException("tools 不能为空");
         return ToolRegistry.of(
                 new StatusTool(tools),
@@ -51,7 +65,8 @@ public final class XiaoiToolSet {
                 new UsageTool(tools),
                 new MemoryTool(tools),
                 new TestModelTool(tools),
-                new SwitchModelTool(tools));
+                new SwitchModelTool(tools),
+                new IslandTool(tools, islandSpec));
     }
 
     // ------------------------------------------------------------- 只读工具
@@ -635,6 +650,103 @@ public final class XiaoiToolSet {
                 sb.append(op.fingerprint());
             }
             return sb.toString();
+        }
+    }
+
+    // ------------------------------------------------------------- 超级岛
+
+    /**
+     * 超级岛：{@code probe} 看能力，{@code show} 投递，{@code clear} 收起。
+     *
+     * <p>为什么不做两步确认：它不是破坏性动作，而且「MCP 触发超级岛」如果每弹一次都要
+     * 先换一次确认令牌，等于不能触发。真正需要闸门的是设备控制类动作（关机、改设置），
+     * 不是「在屏上显示一行字」。幂等键由 {@code id} 承担：同一个 id 重复 show 是更新。</p>
+     *
+     * <p>为什么不在只读档：它有副作用（会在通知栏和岛上留下一条），
+     * 与记忆写、模型测试同属完整档。</p>
+     */
+    private static final class IslandTool implements McpTool {
+        private final XiaoiTools t;
+        /** 官方 JSON 调用说明；空串表示没拿到（内核不可用时）。 */
+        private final String islandSpec;
+
+        IslandTool(XiaoiTools t, String islandSpec) {
+            this.t = t;
+            this.islandSpec = islandSpec == null ? "" : islandSpec;
+        }
+
+        @Override
+        public String name() {
+            return T_ISLAND;
+        }
+
+        @Override
+        public String description() {
+            return "超级岛：用小爱自己的「小米超级岛」通知渠道投递/更新/收起一条岛。"
+                    + "op=probe 只看能力（系统是否开岛、焦点通知协议与权限、渠道是否存在、"
+                    + "通知是否被关），不投递；"
+                    + "op=show 投递，同 id 重复调用是更新同一条；op=clear 收起。"
+                    + "不填 rawParam 时参数由内核按小米官方 param_v2 结构构造；"
+                    + "想换模板就用 rawParam 传整段 JSON，原样投递。"
+                    + "返回里 delivered 只代表「通知已交给系统」，visible 一律 unknown。"
+                    + "op=probe 还会带回 spec（官方 JSON 说明）与 sampleParam（可直接用的样例）。"
+                    + (islandSpec.length() == 0
+                            ? ""
+                            : "\n\n【小米开发者文档 · miui.focus.param 调用说明】\n" + islandSpec);
+        }
+
+        @Override
+        public boolean readonly() {
+            return false;
+        }
+
+        @Override
+        public Map<String, Object> inputSchema() {
+            Map<String, Object> s = Schemas.empty();
+            Map<String, Object> props = Json.obj();
+            props.put("op", Schemas.enumProp("probe=只探能力，show=投递/更新，clear=收起",
+                    "probe", "show", "clear"));
+            props.put("id", Schemas.strProp("幂等键；同一个 id 重复 show 是更新同一条，默认 default"));
+            props.put("title", Schemas.strProp("岛上的大字（上限 "
+                    + Contract.NOTIFY_ISLAND_TITLE_MAX + " 字）"));
+            props.put("text", Schemas.strProp("岛上的正文（上限 "
+                    + Contract.NOTIFY_ISLAND_MAX + " 字）"));
+            props.put("rawParam", Schemas.strProp("直接作为 miui.focus.param 的 JSON 原文；"
+                    + "给了就原样投递，用于换模板 / 校准字段"));
+            props.put("style", Schemas.enumProp(
+                    "plain=普通通知（只靠 super_island 渠道），focus=带 miui.focus.param；默认 focus",
+                    "plain", "focus"));
+            s.put("properties", props);
+            s.put("required", Json.arr());
+            return s;
+        }
+
+        @Override
+        public Map<String, Object> call(Context ctx, Map<String, Object> args) {
+            String op = Json.optString(args, "op", "probe").trim().toLowerCase(Locale.ROOT);
+            String id = Json.optString(args, "id", "");
+            String title = Json.optString(args, "title", "");
+            String text = Json.optString(args, "text", "");
+            String raw = Json.optString(args, "rawParam", "");
+            String style = Json.optString(args, "style", "focus").trim().toLowerCase(Locale.ROOT);
+            if (op.length() == 0) op = "probe";
+            if (!"probe".equals(op) && !"show".equals(op) && !"clear".equals(op)) {
+                throw new McpTool.ParamException("op 只能是 probe / show / clear");
+            }
+            if (id.length() > 64) {
+                throw new McpTool.ParamException("id 超过 64 字");
+            }
+            if (raw.length() > 8 * 1024) {
+                throw new McpTool.ParamException("rawParam 超过 8 KB");
+            }
+            if (!"plain".equals(style) && !"focus".equals(style)) {
+                throw new McpTool.ParamException("style 只能是 plain / focus");
+            }
+            if ("show".equals(op) && title.length() > Contract.NOTIFY_ISLAND_TITLE_MAX) {
+                // 不直接拒：岛上大字超长会被裁得很难看，截断比报错更实用（返回里带原长）
+                title = title.substring(0, Contract.NOTIFY_ISLAND_TITLE_MAX);
+            }
+            return t.island(op, id, title, text, raw, style);
         }
     }
 

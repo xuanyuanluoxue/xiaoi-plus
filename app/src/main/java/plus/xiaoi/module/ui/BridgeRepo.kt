@@ -216,6 +216,31 @@ object BridgeRepo {
         r.toolPayload()
     }
 
+    /** 超级岛的一次调用结果。{@code payload} 为 null 表示压根没调通。 */
+    data class Island(val payload: Map<*, *>?, val error: String)
+
+    /**
+     * 超级岛：{@code probe} 探能力、{@code show} 投递/更新、{@code clear} 收起。
+     *
+     * <p>走 MCP 而不是界面自己发通知：通知必须由**小爱**发（它才有那个渠道），
+     * 而小爱在另一个进程里。这一层只做「调用方视角的聚合」。</p>
+     */
+    suspend fun island(
+        token: String,
+        op: String,
+        id: String = "",
+        title: String = "",
+        text: String = "",
+        rawParam: String = "",
+        style: String = "",
+    ): Island = withContext(Dispatchers.IO) {
+        if (token.isEmpty()) return@withContext Island(null, noToken())
+        val r = hostTools(token).island(op, id, title, text, rawParam, style)
+        if (!r.ok) return@withContext Island(null, failure(r))
+        val data = r.toolPayload() ?: return@withContext Island(null, "结果无法解析")
+        Island(data, "")
+    }
+
     /** 界面回填用的完整配置（含端点、密钥明文与两个策略位）。null = 读不到。 */
     suspend fun editableConfig(token: String): Map<*, *>? = withContext(Dispatchers.IO) {
         if (token.isEmpty()) return@withContext null

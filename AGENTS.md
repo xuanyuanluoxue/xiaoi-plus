@@ -13,10 +13,10 @@
 
 | 项 | 值 |
 |---|---|
-| APK | `versionName = "1.0.7-20261214"` / `versionCode = 14`（`app/build.gradle.kts`） |
+| APK | `versionName = "1.0.8-20261215"` / `versionCode = 17`（`app/build.gradle.kts`；code 只能增不能减） |
 | SDK | `sdkVersion = 0.6.0`（`gradle.properties` + `SdkInfo.VERSION`） |
 | 内核 | `0.2.0`（`XiaoiCore.version()`，不对外单列） |
-| 测试 | `bash tests/run.sh` → 467；`cargo test` → 40 |
+| 测试 | `bash tests/run.sh` → 478；`cargo test` → 46 |
 
 ## 构建与测试
 
@@ -31,8 +31,8 @@
 ./gradlew :sdk-protocol:publishToMavenLocal           # → ~/.m2
 
 # 测试
-cargo test --manifest-path rust/Cargo.toml   # 40 项，内核
-bash tests/run.sh                            # 467 项 + examples/sdk-demo
+cargo test --manifest-path rust/Cargo.toml   # 46 项，内核
+bash tests/run.sh                            # 478 项 + examples/sdk-demo
 ```
 
 Windows 本机（当前主环境）：
@@ -62,12 +62,12 @@ sdk-protocol   Java 8 jar  契约常量 / ToolCatalog / TargetConfig / ModelPref
 sdk-client     Java 8 jar  McpClient / BridgeClient / HttpTransport / HostTools / ClientConfig（Apache-2.0，零第三方依赖）
 sdk-xiaoi      Java 8 jar  XiaoiConfig / ConfigStore（单文件配置）+ Owner / Negotiation（协商）+ UsageLedger / UsageProbe（Apache-2.0，纯 JVM）
 sdk-server     Java 8 jar  MCP 服务端：HttpServer / HttpIo / McpBridge / ToolRegistry / WriteGate / LogRing / StatsCounter（Apache-2.0，纯 JVM）
-sdk-native     AAR         内核 JNI 入口 XiaoiCore + 预编译 .so（3 个 ABI）（Apache-2.0）
-rust/xiaoi-core            version.rs 版本映射 + policy.rs 改写决策 + prompt.rs 提示词合并（纯逻辑，零依赖）
+sdk-native     AAR         内核 JNI 入口 XiaoiCore + .so（构建时从 rust/ 交叉编译，仓库不入产物；3 个 ABI）（Apache-2.0）
+rust/xiaoi-core            version.rs 版本映射 + policy.rs 改写决策 + prompt.rs 提示词 + island.rs 超级岛参数（纯逻辑，零依赖；入口见 rust/README.md）
 rust/xiaoi-jni             JNI 导出符号 → libxiaoi_jni.so（cdylib）
 hook           Java 17     libxposed 实现 + 小爱工具集（XiaoiToolSet / XiaoiHost）+ UsageHook（GPL-3.0）
 app            Kotlin      Compose 设置界面（Material 3 Expressive）（GPL-3.0）
-tests          纯 JVM      bash tests/run.sh 的 467 条断言（无 JUnit）
+tests          纯 JVM      bash tests/run.sh 的 478 条断言（无 JUnit）
 examples/sdk-demo          第三方用 SDK 起 MCP 服务端的最小可运行示例
 baselineprofile            profile 采集模块，不进 APK
 ```
@@ -188,7 +188,7 @@ app        : implementation(sdk-protocol, sdk-client, sdk-native, hook) + Compos
 
 | 内容 | 位置 |
 |---|---|
-| 构建产物、APK | `app/build/`；发布用的 APK 与 `.sha256` 放 `artifacts/`（如 `artifacts/xiaoi-plus-1.0.5-20261214.apk`） |
+| 构建产物、APK | `app/build/`；发布用的 APK 与 `.sha256` 放 `artifacts/`（如 `artifacts/xiaoi-plus-1.0.8-20261215.apk`） |
 | Maven 发布产物 | `build/repo/` 或 `~/.m2` |
 | Rust 构建 | `rust/target/`（已 gitignore） |
 | 一次性脚本、截图、中间文件 | `tmp/`（已 gitignore） |

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 用户提供的像素图标（32×32 网格重建为矢量；参考图 1053px 画布中 logo 707px，可见 72dp 内按同占比 48.34dp 居中） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.50974"
+        android:scaleY="1.50974"
+        android:translateX="29.8441"
+        android:translateY="29.8441">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M9,0L9,3L32,3L32,9L29,9L29,11L32,11L32,17L29,17L29,32L23,32L23,17L17,17L17,19L21,19L21,25L17,25L17,32L11,32L11,25L3,25L3,19L11,19L11,17L3,17L3,9L0,9L0,3L3,3L3,0ZM9,9L9,11L11,11L11,9ZM23,11L23,9L17,9L17,11Z" />
+    </group>
+</vector>

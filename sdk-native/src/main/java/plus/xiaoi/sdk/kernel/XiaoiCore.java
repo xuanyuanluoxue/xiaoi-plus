@@ -229,6 +229,18 @@ public final class XiaoiCore {
     /** 第 index 个提示词出口的方法名。 */
     private static native String nativePromptExitMethod(String versionName, int index);
 
+    /** 超级岛：按官方 param_v2 结构构造 miui.focus.param 的值。 */
+    private static native String nativeIslandParam(String title, String content);
+
+    /** 超级岛：预填样例 JSON（直接用就能上岛）。 */
+    private static native String nativeIslandSample();
+
+    /** 超级岛：官方 JSON 调用说明（MCP 工具描述与界面共用）。 */
+    private static native String nativeIslandSpec();
+
+    /** 超级岛：官方开发指南地址。 */
+    private static native String nativeIslandDocUrl();
+
     // ------------------------------------------------------------- 安全包装
 
     /** 内核版本；不可用时返回空串。 */
@@ -354,6 +366,55 @@ public final class XiaoiCore {
 
     private static String nz(String s) {
         return s == null ? "" : s;
+    }
+
+    /**
+     * 超级岛参数；内核不可用时返回空串（调用方必须判空并放弃投递）。
+     *
+     * <p>这里**不**在 Java 侧留一份 JSON 兜底：结构是知识资产，只有内核一份。
+     * 宁可报「内核不可用」，也不要两处各写一遍 JSON 然后慢慢漂移。</p>
+     */
+    public static String safeIslandParam(String title, String content) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeIslandParam(nz(title), nz(content));
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 预填样例；内核不可用时返回空串。 */
+    public static String safeIslandSample() {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeIslandSample();
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 官方 JSON 调用说明；内核不可用时返回空串。 */
+    public static String safeIslandSpec() {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeIslandSpec();
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 官方文档地址；内核不可用时返回空串。 */
+    public static String safeIslandDocUrl() {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeIslandDocUrl();
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     public static int safePromptExitCount(String versionName) {
