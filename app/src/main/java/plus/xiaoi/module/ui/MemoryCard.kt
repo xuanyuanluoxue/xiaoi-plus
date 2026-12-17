@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import plus.xiaoi.module.core.config.ModelPreferences
 
 /**
- * 「增强 → 记忆」。
+ * 「配置 → 记忆」。
  *
  * 小爱的记忆是 `MEMORY.md`（按 `##` 小节组织）。这里只做两件事：
  * 看某个小节、往某个小节追加或整段替换。
@@ -152,7 +152,7 @@ fun MemoryCard(
                 Button(
                     onClick = {
                         if (section.isBlank() || editor.isBlank()) {
-                            onMessage("小节名和内容都不能为空")
+                            onMessage("名称和内容不能为空")
                         } else {
                             pending = "append" to editor
                         }
@@ -162,7 +162,7 @@ fun MemoryCard(
                 OutlinedButton(
                     onClick = {
                         if (section.isBlank() || editor.isBlank()) {
-                            onMessage("小节名和内容都不能为空")
+                            onMessage("名称和内容不能为空")
                         } else {
                             pending = "replace" to editor
                         }

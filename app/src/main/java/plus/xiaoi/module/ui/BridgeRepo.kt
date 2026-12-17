@@ -50,9 +50,29 @@ object BridgeRepo {
         }
     }
 
-    data class LogEntry(val seq: Long, val t: Long, val level: String, val msg: String)
+    data class LogEntry(
+        val seq: Long,
+        val t: Long,
+        val level: String,
+        val msg: String,
+        val id: String = "",
+        val role: String = "",
+    )
 
     data class Logs(val entries: List<LogEntry>, val lastSeq: Long, val error: String)
+
+    /** 落盘日志的一页（带持久化状态与向更早翻页的游标）。 */
+    data class LogsPage(
+        val entries: List<LogEntry>,
+        val hasMore: Boolean,
+        val nextBefore: String,
+        val persisted: Boolean,
+        val persistReason: String,
+        val error: String,
+    )
+
+    /** 记录管理（xiaoai_records）的结果。 */
+    data class RecordResult(val ok: Boolean, val error: String, val data: Map<*, *>?)
 
     data class Memory(val sections: List<String>, val chars: Int, val text: String, val error: String)
 
@@ -107,6 +127,49 @@ object BridgeRepo {
             )
         }
         Logs(out, (data["lastSeq"] as? Number)?.toLong() ?: since, "")
+    }
+
+    /**
+     * 落盘日志查询：支持 scope/level/q/days 过滤与 before 向前翻页。
+     *
+     * <p>空参数走服务端默认（all + 保留天数），与旧 [logs] 的返回只多不少。</p>
+     */
+    suspend fun logsPage(
+        token: String,
+        scope: String = "",
+        level: String = "",
+        q: String = "",
+        days: Int = 0,
+        before: String = "",
+        limit: Int = 150,
+    ): LogsPage = withContext(Dispatchers.IO) {
+        if (token.isEmpty()) {
+            return@withContext LogsPage(emptyList(), false, "", false, noToken(), noToken())
+        }
+        val r = hostTools(token).logsQuery(scope, level, q, days, before, limit)
+        val data = payload(r)
+            ?: return@withContext LogsPage(emptyList(), false, "", false, "", failure(r))
+        val rows = data["entries"] as? List<*> ?: emptyList<Any?>()
+        val out = rows.mapNotNull { row ->
+            val m = row as? Map<*, *> ?: return@mapNotNull null
+            LogEntry(
+                seq = (m["seq"] as? Number)?.toLong() ?: 0L,
+                t = (m["t"] as? Number)?.toLong() ?: 0L,
+                level = m["level"] as? String ?: "I",
+                msg = m["msg"] as? String ?: "",
+                id = m["id"] as? String ?: "",
+                role = m["role"] as? String ?: "",
+            )
+        }
+        val pinfo = data["persisted"] as? Map<*, *>
+        LogsPage(
+            entries = out,
+            hasMore = data["hasMore"] == true,
+            nextBefore = (data["nextBefore"] as? String).orEmpty(),
+            persisted = pinfo?.get("enabled") == true,
+            persistReason = (pinfo?.get("reason") as? String).orEmpty(),
+            error = "",
+        )
     }
 
     suspend fun memory(token: String, file: String = ToolCatalog.FILE_MEMORY): Memory =
@@ -197,6 +260,79 @@ object BridgeRepo {
         if (!r.ok) return@withContext null
         r.toolPayload()
     }
+
+    /**
+     * 记录版用量查询：带时间范围、分组、分桶、segment 与明细分页。
+     *
+     * @param range  session / today / 7d / 30d / all
+     * @param seg    current / all / 数字；空串用服务端默认
+     */
+    suspend fun usageQuery(
+        token: String,
+        refresh: Boolean = false,
+        range: String = "session",
+        groupBy: String = "sourceModel",
+        bucket: String = "day",
+        seg: String = "",
+        limit: Int = 0,
+    ): Map<*, *>? = withContext(Dispatchers.IO) {
+        if (token.isEmpty()) return@withContext null
+        val r = hostTools(token).usageQuery(range, groupBy, bucket, seg, limit, refresh)
+        if (!r.ok) return@withContext null
+        r.toolPayload()
+    }
+
+    /** 用量明细续页（cursor 为上一页返回的 nextCursor）。 */
+    suspend fun usageDetailMore(
+        token: String,
+        range: String,
+        seg: String,
+        cursor: String,
+        limit: Int = 20,
+    ): Map<*, *>? = withContext(Dispatchers.IO) {
+        if (token.isEmpty()) return@withContext null
+        val r = hostTools(token).usageQueryCursor(range, seg, cursor, limit)
+        if (!r.ok) return@withContext null
+        (r.toolPayload()?.get("detail") as? Map<*, *>)
+    }
+
+    // ------------------------------------------------------------- 记录管理
+
+    private fun wrapRecord(r: McpClient.Result): RecordResult {
+        if (!r.ok) return RecordResult(false, failure(r), null)
+        val data = r.toolPayload() ?: return RecordResult(false, "结果无法解析", null)
+        val ok = data["ok"] != false
+        val err = (data["error"] as? String).orEmpty()
+        return RecordResult(ok, err, data)
+    }
+
+    suspend fun recordsStatus(token: String): RecordResult = withContext(Dispatchers.IO) {
+        if (token.isEmpty()) return@withContext RecordResult(false, noToken(), null)
+        wrapRecord(hostTools(token).recordsStatus())
+    }
+
+    suspend fun recordsClearLogs(token: String): RecordResult = withContext(Dispatchers.IO) {
+        if (token.isEmpty()) return@withContext RecordResult(false, noToken(), null)
+        wrapRecord(hostTools(token).recordsClearLogs())
+    }
+
+    suspend fun recordsClearUsage(token: String, beforeMs: Long = 0L): RecordResult =
+        withContext(Dispatchers.IO) {
+            if (token.isEmpty()) return@withContext RecordResult(false, noToken(), null)
+            wrapRecord(hostTools(token).recordsClearUsage(beforeMs))
+        }
+
+    suspend fun recordsSetRetention(token: String, fields: Map<String, Any>): RecordResult =
+        withContext(Dispatchers.IO) {
+            if (token.isEmpty()) return@withContext RecordResult(false, noToken(), null)
+            wrapRecord(hostTools(token).recordsSetRetention(fields))
+        }
+
+    suspend fun recordsSetEnabled(token: String, fields: Map<String, Any>): RecordResult =
+        withContext(Dispatchers.IO) {
+            if (token.isEmpty()) return@withContext RecordResult(false, noToken(), null)
+            wrapRecord(hostTools(token).recordsSetEnabled(fields))
+        }
 
     /**
      * 模型连通性测试：真发一次最小 chat 请求。

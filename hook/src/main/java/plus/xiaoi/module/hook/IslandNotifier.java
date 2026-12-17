@@ -306,17 +306,38 @@ final class IslandNotifier {
     }
 
     /**
-     * 现画一个图标位图，同时用作通知小图标与 {@code miui.focus.pics} 里的岛图标。
+     * 通知小图标与 {@code miui.focus.pics} 里的岛图标：**宿主的应用图标**。
      *
-     * <p>不能用 {@code android.R.drawable.*} 的 id：{@code setSmallIcon(int)} 的资源 id 会按
-     * **发通知的包**（小爱）去解析，指向 android 包里的 id 在小爱包里没有对应资源，
-     * 轻则图标空白，重则投递失败。位图不涉及资源查找，最稳。</p>
+     * <p>本模块跑在小爱进程里，{@code context()} 拿到的 Application 就是小爱，所以
+     * {@code getApplicationInfo().loadIcon(...)} 取到的正是小爱自己的图标——岛上
+     * 左侧应该显示它（白牌圆点只作为取不到图标时的兜底）。</p>
+     *
+     * <p>为什么转成位图再用：{@code setSmallIcon(int)} 的资源 id 会按**发通知的包**
+     * （小爱）解析；位图不涉及资源查找，也不受 adaptive icon 资源定位影响。取图标
+     * 异常（个别 ROM 的图标加载问题）时退回自绘蓝圆，保证通知仍然发得出去。</p>
      */
     private static android.graphics.drawable.Icon smallIcon() {
         return android.graphics.drawable.Icon.createWithBitmap(iconBitmap());
     }
 
     private static android.graphics.Bitmap iconBitmap() {
+        android.content.Context ctx = context();
+        if (ctx != null) {
+            try {
+                android.graphics.drawable.Drawable icon =
+                        ctx.getApplicationInfo().loadIcon(ctx.getPackageManager());
+                if (icon != null) {
+                    android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                            96, 96, android.graphics.Bitmap.Config.ARGB_8888);
+                    android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+                    icon.setBounds(0, 0, 96, 96);
+                    icon.draw(canvas);
+                    return bmp;
+                }
+            } catch (Throwable ignored) {
+                // 取不到宿主图标：走下面的兜底圆标
+            }
+        }
         android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
                 96, 96, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);

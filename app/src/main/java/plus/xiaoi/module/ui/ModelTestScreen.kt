@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +24,7 @@ import plus.xiaoi.module.core.Contract
 import plus.xiaoi.module.core.config.ModelPreferences
 
 /**
- * 「增强 → 模型测试」。
+ * 「配置 → 第三方大模型 → 模型测试」。
  *
  * <p>与「第三方大模型」里的那张连通性卡是同一件事，但这里**不写配置**：
  * 它是「拿这套参数试一次」的独立台面，改端点、换模型名、连点几次都不影响已保存的配置。
@@ -61,7 +61,7 @@ fun ModelTestScreen(
             apiKey = e["apiKey"] as? String ?: ""
             model = savedModel
         } else {
-            onMessage(if (token.isEmpty()) "先打开「MCP」，测试要经它发请求" else "MCP 不可达")
+            onMessage(if (token.isEmpty()) "先打开 MCP" else "MCP 不可达")
         }
         loading = false
     }
@@ -151,8 +151,8 @@ fun ModelTestScreen(
                         testing = false
                         if (res == null) {
                             onMessage(
-                                if (token.isEmpty()) "先打开「MCP」——测试要经它发请求"
-                                else "MCP 不可达，测不了",
+                                if (token.isEmpty()) "先打开 MCP"
+                                else "MCP 不可达",
                             )
                         } else {
                             result = res
@@ -166,7 +166,7 @@ fun ModelTestScreen(
             }
 
             if (result != null) {
-                TextButton(
+                OutlinedButton(
                     onClick = { result = null },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("清掉结果") }

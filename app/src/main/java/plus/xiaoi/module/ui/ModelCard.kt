@@ -11,8 +11,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,16 +53,17 @@ private data class Draft(
 )
 
 /**
- * 「增强 → 第三方大模型」。
+ * 「配置 → 第三方大模型」。
  *
- * 保存顺序是刻意的：版本 → 协议 → 模型/密钥 → 端点探测，全部通过才写。
- * 半途失败只会写坏一半配置，而小爱的模型配置是全有全无的。
+ * 保存前依次校验版本、端点格式、模型名与 API Key，再做端点预检；预检失败只提醒、不拦保存。
+ * 连通性测试经 MCP 发出，与真实对话同一出口，不影响保存。
  */
 @Composable
 fun ModelCard(
     prefs: SharedPreferences,
     context: Context,
     onMessage: (String) -> Unit,
+    onOpenDetail: (Detail) -> Unit,
 ) {
     // 配置的唯一真相在小爱侧 config.json，只有 MCP 能读到它。
     // 旧写法读 prefs 会在 P2 之后永远显示「未配置」（写入走 MCP、读取没跟上）。
@@ -82,6 +84,8 @@ fun ModelCard(
     // 连通性测试的结果与耗时过程（与「保存」互不影响：测不过也能存）
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<Map<*, *>?>(null) }
+    // 高级选项默认收起，只看摘要；需要时再展开
+    var advancedOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // 读一次 MCP 上的完整配置，回填所有输入框。
@@ -108,10 +112,23 @@ fun ModelCard(
     val draft = Draft(enabled, baseUrl.trim(), apiKey.trim(), model.trim(), marker,
         promptText.trim(), promptMode, force)
     val dirty = baseline == null || draft != baseline
+    val canTest = baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank()
 
-    // 分组标题在卡外、卡片之间 12dp；一页只有一个主操作（保存）。
+    // 分组标题在卡外；一页只有一个主操作（保存）。
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel("模型")
+        // ------------------------------------------------------------ 基础配置
+        SectionLabel("基础配置")
+
+        if (loading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+        }
+        if (loadError.isNotEmpty()) {
+            InfoBanner(text = loadError, icon = XiaoiIcons.Error, warn = true)
+        }
 
         SectionCard(
             title = "第三方大模型",
@@ -119,7 +136,7 @@ fun ModelCard(
         ) {
             SwitchRow(
                 headline = "启用重定向",
-                supporting = "关掉即回到小爱官方模型，已填内容保留",
+                supporting = "关闭即使用官方模型，已填内容保留",
                 checked = enabled,
                 onCheckedChange = { enabled = it },
             )
@@ -147,44 +164,97 @@ fun ModelCard(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            SwitchRow(
-                headline = "请求头标识",
-                supporting = "在 X-Model-Provider-Id 里标记第三方模型",
-                checked = marker,
-                onCheckedChange = { marker = it },
-            )
-            SwitchRow(
-                headline = "未适配版本手动安装",
-                supporting = "小爱升级后映射可能失效。打开后用最新一条已适配的混淆名去尝试；" +
-                    "名字没变就能直接用，变了的槽位会各自失败并记日志（不会乱改）",
-                checked = force,
-                onCheckedChange = { force = it },
+        }
+
+        // ------------------------------------------------------------ 高级选项
+        SectionLabel("高级选项")
+
+        SectionCard(
+            title = "请求标识与手动安装",
+            subtitle = when {
+                advancedOpen -> "一般保持默认；仅在需要时调整"
+                loading -> "读取中…"
+                else -> "当前：请求头标识${if (marker) "开" else "关"} · " +
+                    "未适配手动安装${if (force) "开" else "关"}"
+            },
+        ) {
+            if (advancedOpen) {
+                SwitchRow(
+                    headline = "请求头标识",
+                    supporting = "在 X-Model-Provider-Id 中标记第三方模型",
+                    checked = marker,
+                    onCheckedChange = { marker = it },
+                )
+                SwitchRow(
+                    headline = "未适配版本手动安装",
+                    supporting = "小爱版本未适配时仍尝试安装（有风险）",
+                    checked = force,
+                    onCheckedChange = { force = it },
+                )
+                Text(
+                    "小爱升级后映射可能失效；启用重定向时，未适配版本默认拒绝保存。" +
+                        "打开后会用最新一条已适配的映射尝试：名字没变就能直接用；" +
+                        "变了的槽位会各自失败并记日志，不会乱改。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ExpandButton(
+                expanded = advancedOpen,
+                onToggle = { advancedOpen = !advancedOpen },
+                expandText = "展开高级选项",
+                collapseText = "收起高级选项",
             )
         }
 
+        // ------------------------------------------------------------ 连通性测试
         SectionLabel("连通性测试")
 
         // 端点可达 ≠ 能对话：模型名写错、key 没开这个模型、额度为 0 都只有真发一次才看得出来。
         // 测试走 MCP（与小爱真实对话同一个出口），设置页自己不拼 HTTP。
         SectionCard(
-            title = "发一次最小请求",
-            subtitle = "max_tokens=8，只确认「现在能不能对话」，不写任何配置",
+            title = "测试连接",
+            subtitle = "发一次最小请求（max_tokens=8），只确认现在能否对话；" +
+                "不写入配置，会消耗一次极小额度",
         ) {
             val result = testResult
-            if (result != null) {
-                val passed = result["ok"] == true
-                InfoBanner(
-                    text = if (passed) {
-                        "可对话 · HTTP " + result["status"] + " · " + result["ms"] + "ms · " +
-                            "回复「" + result["reply"] + "」"
-                    } else {
-                        "不可用：" + (result["error"] ?: "未知原因") + "（仍可保存）"
+            if (result == null) {
+                EmptyHint(
+                    when {
+                        testing -> "正在发送最小请求…"
+                        !canTest -> "填好端点、API Key 和模型名后即可测试。"
+                        else -> "还没测过。点「测试连接」发一次最小请求。"
                     },
-                    icon = if (passed) XiaoiIcons.CheckCircle else XiaoiIcons.Error,
-                    warn = !passed,
                 )
+            } else {
+                val passed = result["ok"] == true
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    InfoBanner(
+                        text = if (passed) {
+                            "连接正常，当前参数可以对话"
+                        } else {
+                            "不可用：" + (result["error"] ?: "未知原因")
+                        },
+                        icon = if (passed) XiaoiIcons.CheckCircle else XiaoiIcons.Error,
+                        warn = !passed,
+                    )
+                    val status = result["status"]
+                    val ms = result["ms"]
+                    if (status != null) KeyValueRow("HTTP 状态", status.toString())
+                    if (ms != null) KeyValueRow("耗时", "${ms}ms")
+                    val reply = result["reply"]
+                    if (passed && reply != null && reply.toString().isNotBlank()) {
+                        Text(
+                            "模型回复：「$reply」",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    if (!passed) {
+                        EmptyHint("测试不通过不影响保存，仍可保存当前配置。")
+                    }
+                }
             }
-            FilledTonalButton(
+            Button(
                 onClick = {
                     testing = true
                     scope.launch {
@@ -196,20 +266,28 @@ fun ModelCard(
                         )
                         testing = false
                         testResult = res
-                        if (res == null) onMessage("MCP 不可达：先在「增强」里打开它")
+                        if (res == null) onMessage("MCP 不可达")
                     }
                 },
-                enabled = !testing && baseUrl.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank(),
+                enabled = !testing && canTest,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (testing) "测试中…" else "测试连接")
             }
+            // 模型测试（独立页：改端点 / 换模型名都是临时试，不写回配置）
+            OutlinedButton(
+                onClick = { onOpenDetail(Detail.ModelTest) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("模型测试（换套参数试，不写配置）")
+            }
         }
 
+        // ------------------------------------------------------------ 系统提示词
         SectionLabel("系统提示词")
 
         SectionCard(
-            title = "系统提示词",
+            title = "提示词内容",
             subtitle = "占位符 {{date}} {{time}} {{model}} {{device}} 在注入那一刻渲染",
         ) {
             SwitchRow(
@@ -221,22 +299,41 @@ fun ModelCard(
                 },
                 enabled = promptText.isNotBlank(),
             )
-            OutlinedTextField(
-                value = promptText,
-                onValueChange = { promptText = it.take(PROMPT_MAX) },
-                label = { Text("提示词正文（可选）") },
-                placeholder = { Text("例如：今天是 {{date}}，回答尽量简洁。") },
-                minLines = 3,
-                maxLines = 8,
-                supportingText = {
-                    Text("${promptText.length} / $PROMPT_MAX · 支持 {{date}} {{time}} {{model}} {{device}}")
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    value = promptText,
+                    onValueChange = { promptText = it.take(PROMPT_MAX) },
+                    label = { Text("提示词正文（可选）") },
+                    placeholder = { Text("例如：今天是 {{date}}，回答尽量简洁。") },
+                    minLines = 3,
+                    maxLines = 8,
+                    supportingText = {
+                        Text(
+                            if (promptText.length >= PROMPT_MAX) {
+                                "${promptText.length} / $PROMPT_MAX 字 · 已达上限"
+                            } else {
+                                "${promptText.length} / $PROMPT_MAX 字"
+                            },
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LinearProgressIndicator(
+                    progress = { (promptText.length.toFloat() / PROMPT_MAX).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = if (promptText.length >= PROMPT_MAX) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            }
             if (promptText.isNotBlank()) {
                 val preview = remember(promptText, model) { previewPrompt(promptText, model) }
                 // 预览只是「注入后长什么样」的示意，底色比卡片再降一级才分得开。
                 Card(
+                    modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     ),
@@ -257,7 +354,7 @@ fun ModelCard(
             }
         }
 
-        // 页面级主操作：放在卡片外，全宽；险操作不跟它并排。
+        // 页面级主操作：放在卡片外，全宽；危险操作不跟它并排。
         Button(
             onClick = {
                 saving = true
@@ -267,7 +364,7 @@ fun ModelCard(
                         is SaveResult.Saved -> {
                             rev = nextRev
                             onMessage(
-                                if (result.warning.isEmpty()) "已保存，重启小爱后生效"
+                                if (result.warning.isEmpty()) "已保存，重启小爱生效"
                                 else "已保存（${result.warning}）",
                             )
                         }
@@ -287,43 +384,36 @@ fun ModelCard(
                 },
             )
         }
-        if (loadError.isNotEmpty()) {
-            Text(
-                loadError,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
 
+        // ------------------------------------------------------------ 危险操作
         SectionLabel("危险操作")
 
         SectionCard(title = "恢复官方模型", tone = CardTone.Warn) {
             Text(
-                "停用只改开关：端点、密钥、提示词都会保留，随时可以再打开。" +
-                    "停用后立刻回到官方模型，不用重启。",
+                "只关闭重定向开关：端点、API Key、提示词都会保留，随时可再打开。" +
+                    "停用后立即回到官方模型，无需重启。",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Button(
+            OutlinedButton(
                 onClick = {
                     scope.launch {
                         val err = BridgeRepo.setEnabled(prefs.getString(ModelPreferences.TOKEN, "").orEmpty(), false)
                         if (err == null) {
                             enabled = false
                             rev += 1
-                            onMessage("已停用重定向，小爱已回到官方模型")
+                            onMessage("已停用，恢复官方模型")
                         } else {
                             onMessage("停用失败：$err")
                         }
                     }
                 },
                 enabled = !saving,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("立即停用并恢复官方模型")
+                Text("停用并恢复官方模型")
             }
         }
     }

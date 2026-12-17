@@ -70,7 +70,7 @@ fun SupportScreen(
             EntryCard(
                 index = 0,
                 count = 1,
-                icon = XiaoiIcons.Bolt,
+                icon = XiaoiIcons.ElectricBolt,
                 title = "爱发电",
                 subtitle = "afdian.com/a/chatxavier",
                 onClick = { open(Links.AFDIAN) },

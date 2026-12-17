@@ -13,10 +13,10 @@
 
 | 项 | 值 |
 |---|---|
-| APK | `versionName = "1.0.8-20261215"` / `versionCode = 17`（`app/build.gradle.kts`；code 只能增不能减） |
+| APK | `versionName = "1.0.9-20261218"` / `versionCode = 18`（`app/build.gradle.kts`；code 只能增不能减） |
 | SDK | `sdkVersion = 0.6.0`（`gradle.properties` + `SdkInfo.VERSION`） |
 | 内核 | `0.2.0`（`XiaoiCore.version()`，不对外单列） |
-| 测试 | `bash tests/run.sh` → 478；`cargo test` → 46 |
+| 测试 | `bash tests/run.sh` → 544；`cargo test` → 55 |
 
 ## 构建与测试
 
@@ -32,7 +32,7 @@
 
 # 测试
 cargo test --manifest-path rust/Cargo.toml   # 46 项，内核
-bash tests/run.sh                            # 478 项 + examples/sdk-demo
+bash tests/run.sh                            # 544 项 + examples/sdk-demo
 ```
 
 Windows 本机（当前主环境）：
@@ -67,7 +67,7 @@ rust/xiaoi-core            version.rs 版本映射 + policy.rs 改写决策 + pr
 rust/xiaoi-jni             JNI 导出符号 → libxiaoi_jni.so（cdylib）
 hook           Java 17     libxposed 实现 + 小爱工具集（XiaoiToolSet / XiaoiHost）+ UsageHook（GPL-3.0）
 app            Kotlin      Compose 设置界面（Material 3 Expressive）（GPL-3.0）
-tests          纯 JVM      bash tests/run.sh 的 478 条断言（无 JUnit）
+tests          纯 JVM      bash tests/run.sh 的 544 条断言（无 JUnit）
 examples/sdk-demo          第三方用 SDK 起 MCP 服务端的最小可运行示例
 baselineprofile            profile 采集模块，不进 APK
 ```
@@ -188,7 +188,7 @@ app        : implementation(sdk-protocol, sdk-client, sdk-native, hook) + Compos
 
 | 内容 | 位置 |
 |---|---|
-| 构建产物、APK | `app/build/`；发布用的 APK 与 `.sha256` 放 `artifacts/`（如 `artifacts/xiaoi-plus-1.0.8-20261215.apk`） |
+| 构建产物、APK | `app/build/`；发布用的 APK 与 `.sha256` 放 `artifacts/`（如 `artifacts/2026-12-18/releases/xiaoi-plus-1.0.9-20261218.apk`） |
 | Maven 发布产物 | `build/repo/` 或 `~/.m2` |
 | Rust 构建 | `rust/target/`（已 gitignore） |
 | 一次性脚本、截图、中间文件 | `tmp/`（已 gitignore） |

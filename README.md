@@ -37,10 +37,11 @@
 - **图片理解**：打开 `vision`，小爱就会认为当前模型支持看图。
 - **请求头标识**：请求带上 `X-Model-Provider-Id: xiaoi-plus`。
 - **提示词注入**：`append`（默认）追加在系统提示词末尾，`replace` 整段替换；支持 `{{date}}`、`{{time}}`、`{{model}}`、`{{device}}` 四个占位符，注入那一刻渲染；注入块带 `<!-- xiaoi-sdk:prompt v1 -->` 标记，重复执行不会叠加。
-- **本地 token 统计**：hook 装上就有，上游返回 `usage` 才有数。
+- **本地 token 统计**：hook 装上就有，上游返回 `usage` 才有数；落盘保存并按天/模型聚合、可视化（用量页趋势柱状图与模型占比）。
 - **官方 / 第三方切换**：hook 常驻，主页开关只决定这次要不要改写。
 - **超级岛**：通过 MCP 工具 `xiaoai_island`，用小爱自己的通知渠道发一条带 `miui.focus.param` 的通知，屏幕上会弹出小米超级岛。结构和实测见 [docs/super-island.md](docs/super-island.md)。
 - **MCP**：在小爱进程里监听 `127.0.0.1:8771`，注册成小爱的「个人 MCP 服务」。工具分只读档和完整档，写操作需要两步确认；完整清单见 [docs/bridge.md](docs/bridge.md)。
+- **记录持久化**：运行日志、token 用量、上游账本快照与工具调用统计落盘到 `<小爱 filesDir>/xiaoi-plus/records/`，默认保留策略、落盘前脱敏（不含对话/提示词/响应正文），可经 `xiaoai_records` 调整或清空；方案见 [docs/records.md](docs/records.md)。
 
 ---
 
@@ -60,11 +61,11 @@ adb -s <设备> logcat -d -s "xiaoi+:*"
 ## 已知限制
 
 - 开关关掉立刻回到官方模型，不用重启小爱；开关打开后，同一个进程里不会立刻生效，重启小爱之后才生效。怀疑是小爱客户端缓存了配置，根因还在查。
-- `official` 桶里记到的是路由 / 快速层的模型，不是官方对话主模型，口径待调整。
+- `router` 桶（旧键 `official` 保留为兼容别名）记到的是路由 / 快速层的模型，不是官方对话主模型，口径待调整；`officialDeltaEstimate` 仍是账本差值估算，不是精确账单。
 - KernelSU 上「Root 权限」显示未授权，「重启超级小爱」按钮用不了。
 - 超级岛没有「是否已显示」的回执，系统没提供这个接口。
 - 头像缓存遇到中文名会退化成 `____.png`，多贡献者可能互相覆盖，待修。
-- 用量数据只在内存里，重启清零。
+- 日志与用量默认落盘（日志 7 天 / ≤2MB，用量明细 90 天 / ≤2 万行，日汇总 366 天）；内核不可用或记录目录不可写时退回仅内存并在界面/工具返回原因。
 - 只绑回环地址、小爱退出 MCP 就消失、记忆写入没有加锁，详见 [docs/bridge.md](docs/bridge.md)。
 - 只在 Vector 2.2 上验证过，LSPosed 官方版没试。
 
@@ -77,10 +78,10 @@ adb -s <设备> logcat -d -s "xiaoi+:*"
 ```
 sdk-protocol     契约常量 / ToolCatalog / TargetConfig / Json（Java 8，Apache-2.0，零依赖）
 sdk-client       MCP 客户端 + HostTools（Java 8，Apache-2.0，只依赖 sdk-protocol）
-sdk-xiaoi        小爱宿主适配：XiaoiConfig / ConfigStore / Owner / Negotiation / UsageLedger / UsageProbe
+sdk-xiaoi        小爱宿主适配：XiaoiConfig / ConfigStore / Owner / Negotiation / UsageLedger / UsageProbe / RecordStore
 sdk-server       MCP 服务端：HTTP + JSON-RPC 分发 + 工具注册表 + 写闸门
 sdk-native       内核的 JNI 入口 XiaoiCore + .so（构建时从 rust/ 交叉编译，仓库里不放产物；3 个 ABI）
-rust/xiaoi-core  版本映射 + 改写决策 + 提示词 + 超级岛参数（纯逻辑，cargo test；入口见 rust/README.md）
+rust/xiaoi-core  版本映射 + 改写决策 + 提示词 + 超级岛参数 + 记录（脱敏/过滤/聚合/保留/导出）（纯逻辑，cargo test；入口见 rust/README.md）
 rust/xiaoi-jni   JNI 桥 → libxiaoi_jni.so
 hook             libxposed 实现 + MCP 工具集 + 用量采集（GPL-3.0）
 app              Compose 设置界面（GPL-3.0）

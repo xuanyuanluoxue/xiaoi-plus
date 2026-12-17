@@ -1,6 +1,6 @@
 # 1.0.7-20261214
 
-> **上一版**（当前版本见 [release-1.0.8](release-1.0.8.md)）：APK `versionName=1.0.7-20261214` / `versionCode=14` · SDK 0.6.0 · 内核 0.2.0
+> **上一版**（当前版本见 [release-1.0.9](release-1.0.9.md)）：APK `versionName=1.0.7-20261214` / `versionCode=14` · SDK 0.6.0 · 内核 0.2.0
 > 与 1.0.5 / 1.0.6 同一把签名钥匙，可直接 `install -r` 覆盖；0.16.x（`CN=XiaoAi Plus`）仍需先卸载。
 > 产物 `artifacts/xiaoi-plus-1.0.7-20261214.apk`（10,163,089 字节），SHA-256
 > `F88CDBCBD3DBF8A962F3B9BBAB93BA6E027EBDA34ECBF7FCD2C8DE9E38084721`。

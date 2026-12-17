@@ -11,14 +11,11 @@ enum class Detail(val title: String, val needsConfig: Boolean = true) {
     Model("第三方大模型"),
     /** 只发一次最小请求，不写配置——与「第三方大模型」页里的连通性卡同源。 */
     ModelTest("模型测试"),
-    /** 用小爱自己的岛渠道投递一条，验证「MCP 能不能触发超级岛」。 */
-    IslandTest("超级岛测试"),
     Memory("记忆"),
     Mcp("MCP"),
     Logs("日志"),
     Usage("用量"),
 
-    /** 设置与支持只读常量，不碰模块配置：模块没加载时也要能进来（root 检测 / 赞助）。 */
-    Settings("设置", needsConfig = false),
+    /** 支持页只读常量，不碰模块配置：模块没加载时也要能进来（赞助）。 */
     Support("支持", needsConfig = false),
 }

@@ -23,7 +23,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,11 +61,23 @@ fun ContributorRow(
             Text(
                 name,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
             )
         },
-        supporting = { Text(role, style = MaterialTheme.typography.bodyMedium) },
-        trailing = { Text(url.substringAfter("github.com/"), style = MaterialTheme.typography.labelSmall) },
+        supporting = {
+            Text(
+                role,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailing = {
+            Text(
+                url.substringAfter("github.com/"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
     )
 }
 
@@ -92,9 +103,9 @@ private fun Avatar(name: String, bitmap: ImageBitmap?) {
     ) {
         Text(
             text = name.take(1),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
         )
     }
 }

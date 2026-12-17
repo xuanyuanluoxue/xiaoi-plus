@@ -9,20 +9,17 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -34,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -43,32 +41,46 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import plus.xiaoi.module.RootShell
+import plus.xiaoi.module.core.Contract
+import plus.xiaoi.module.core.ToolCatalog
 import plus.xiaoi.module.core.config.ConfigProvider
+import plus.xiaoi.module.core.config.ModelPreferences
 import plus.xiaoi.module.ui.AboutScreen
 import plus.xiaoi.module.ui.BridgeCard
+import plus.xiaoi.module.ui.BridgeRepo
 import plus.xiaoi.module.ui.Dest
 import plus.xiaoi.module.ui.Detail
 import plus.xiaoi.module.ui.EnhanceScreen
 import plus.xiaoi.module.ui.HomeScreen
-import plus.xiaoi.module.ui.IslandTestScreen
 import plus.xiaoi.module.ui.LogsScreen
 import plus.xiaoi.module.ui.MemoryCard
 import plus.xiaoi.module.ui.ModelCard
 import plus.xiaoi.module.ui.ModelTestScreen
-import plus.xiaoi.module.ui.SettingsScreen
 import plus.xiaoi.module.ui.SupportScreen
 import plus.xiaoi.module.ui.UsageCard
 import plus.xiaoi.module.ui.XiaoiIcons
@@ -78,8 +90,11 @@ import plus.xiaoi.module.ui.theme.XiaoiTheme
  * 设置页外壳。
  *
  * 两层结构：
- * - 一级：三个标签页（主页 / 增强 / 关于），**可左右滑动**，底栏是 M3 Expressive
- *   的 `ShortNavigationBar`；滑动与点按共用同一个 `PagerState`
+ * - 一级：三个标签页（主页 / 配置 / 关于），底栏是 M3 Expressive 的
+ *   `ShortNavigationBar`。按官方 Compose 导航栏示例直接更新选中页，切换走 M3
+ *   fade-through（先淡出 90ms、再淡入并放大 92%→100% 共 210ms）；不再用
+ *   `HorizontalPager` 的横向滚动，避免跨页滚动时重组/布局造成的卡顿，也符合底栏
+ *   不配横向滑动的规范。已访问的页面常驻组合树，切回时不会重新加载或闪烁。
  * - 二级：从行卡片点进去的详情页（模型参数 / 记忆 / MCP / 日志），顶栏带返回箭头，
  *   底部不放导航栏——用户是进来改一件事的
  */
@@ -114,6 +129,35 @@ class MainActivity : ComponentActivity() {
 // 插值器 (.1, .1, 0, 1) 与 SystemUI 的动画一致。
 private const val BackFadeThrough = 0.35f
 
+/**
+ * 提示条（Snackbar）的展示时长。
+ *
+ * 提示条会压在底栏上，显示期间底栏点不到；Material3 只提供 Short(4s) / Long(10s) /
+ * Indefinite，没有自定义毫秒数，所以统一用 Indefinite 并在该时长后手动关掉。
+ */
+private const val HintDurationMs = 1500L
+
+/** 应用反馈投递到超级岛：固定同一个 id，连续反馈更新同一条岛，不叠通知。 */
+private const val FeedbackIslandId = "xiaoi-plus"
+
+/** 反馈岛停留时长（毫秒），到点用 op=clear 收起。 */
+private const val IslandHintMs = 3000L
+
+/**
+ * 反馈岛标题（岛上右侧大字）就是提示本身：带 ✅ 前缀，不再硬编码岛文案。
+ * 超过契约建议上限（{@link Contract#NOTIFY_ISLAND_TITLE_MAX}）时截断并加省略号，
+ * 保持岛上一行可读（没有正文行）。
+ */
+private fun islandHintTitle(msg: String): String {
+    val line = "✅ " + msg.trim()
+    val max = Contract.NOTIFY_ISLAND_TITLE_MAX
+    return if (line.length <= max) line else line.take(max - 1) + "…"
+}
+
+/** 一级标签切换的 M3 fade-through 时长与淡出占比（300ms：先淡出 90ms，再淡入 210ms）。 */
+private const val TabTransitionMs = 300
+private const val TabExitFraction = 0.3f
+
 private val backPreviewEasing = PathInterpolator(0.1f, 0.1f, 0f, 1f)
 
 /** 退出面（二级页）缩放：100% → 90%。 */
@@ -130,7 +174,13 @@ private fun enterProgress(p: Float): Float =
 @Composable
 private fun XiaoiApp(prefs: SharedPreferences?) {
     val pages = Dest.entries
-    val pagerState = rememberPagerState(pageCount = { pages.size })
+    // 当前选中页：底栏点击后立刻生效（官方导航栏示例的 selectedItem 模式）。
+    // 状态只在 graphicsLayer / 点击回调里读，避免切页时把整棵子树重组。
+    val selected = rememberSaveable { mutableIntStateOf(0) }
+    val visited = remember { mutableStateListOf(selected.intValue.coerceIn(0, pages.lastIndex)) }
+    val fromPage = remember { mutableIntStateOf(selected.intValue.coerceIn(0, pages.lastIndex)) }
+    // 0..1 的 fade-through 进度：0→0.3 只让旧页淡出，0.3→1 新页淡入并 92%→100%。
+    val tabProgress = remember { Animatable(1f) }
     var detail by remember { mutableStateOf<Detail?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var confirmRestart by remember { mutableStateOf(false) }
@@ -148,6 +198,58 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val density = LocalDensity.current
+    // 一级层底栏的实测高度（含系统导航栏 inset）：提示条要抬到它上方，不能盖住底栏。
+    var bottomBarHeight by remember { mutableStateOf(0.dp) }
+
+    // 所有反馈统一走超级岛（按用户要求：本项目所有通知都走超级岛，标题带 ✅）。
+    // 同一 id 更新同一条岛；停留 IslandHintMs 后收起。只有投递失败（MCP 未开 / 小爱未起 /
+    // 没有令牌）才回落 Snackbar，避免错误提示静默丢失。
+    val hintJob = remember { mutableStateOf<Job?>(null) }
+    val showHint: (String) -> Unit = { raw ->
+        val msg = raw.trim()
+        if (msg.isNotEmpty()) {
+            hintJob.value?.cancel()
+            hintJob.value = scope.launch {
+                val tok = prefs?.getString(ModelPreferences.TOKEN, "").orEmpty()
+                val shown = if (tok.isNotBlank()) {
+                    val res = BridgeRepo.island(
+                        token = tok,
+                        op = ToolCatalog.OP_SHOW,
+                        id = FeedbackIslandId,
+                        title = islandHintTitle(msg),
+                        text = "",
+                        style = "focus",
+                    )
+                    res.error.isEmpty() && res.payload?.get("ok") == true
+                } else {
+                    false
+                }
+                if (shown) {
+                    // 定时与收起放到 IO 线程：主线程协程挂在 Compose 帧时钟上，应用退后台时
+                    // delay 的续体可能迟迟派发不到，岛就一直收不回去。
+                    withContext(Dispatchers.IO) {
+                        delay(IslandHintMs)
+                        BridgeRepo.island(tok, op = ToolCatalog.OP_CLEAR, id = FeedbackIslandId)
+                    }
+                } else {
+                    // 投递失败：先尽力清掉可能残留的旧岛（同 id 幂等；旧提示任务被取消时
+                    // 它的 clear 不会执行），再回落 Snackbar。
+                    if (tok.isNotBlank()) {
+                        withContext(Dispatchers.IO) {
+                            BridgeRepo.island(tok, op = ToolCatalog.OP_CLEAR, id = FeedbackIslandId)
+                        }
+                    }
+                    snackbar.currentSnackbarData?.dismiss()
+                    launch {
+                        delay(HintDurationMs)
+                        snackbar.currentSnackbarData?.dismiss()
+                    }
+                    snackbar.showSnackbar(msg, duration = SnackbarDuration.Indefinite)
+                }
+            }
+        }
+    }
     // 一级页用官方的可折叠大标题顶栏（expanded 112dp → 滚动后收成 64dp）
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     // 二级页是固定的小顶栏：**不能复用上面那个可折叠 behavior**。
@@ -194,19 +296,39 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
     }
 
     // 切页 / 回到一级页时把顶栏恢复成展开态，否则会继承上一页的折叠高度。
-    // 用 settledPage 而不是 currentPage：currentPage 在拖拽过 50% 那一刻就变，
-    // 此时改 heightOffset 会与手指拖拽同帧竞争，整棵树每帧重新布局（实测 p95 125ms）。
+    // 用 snapshotFlow 观察选中页而不是把状态当 LaunchedEffect 的 key 读在组合里：
+    // 这样切页不会让整页重组，只触发顶栏状态复位。
     //
     // 只在回到一级页（detail == null）时复位：进二级页时顶栏本来就换成了 small TopAppBar，
     // 这一帧再去改 heightOffset 会让 Scaffold 在转场里整树重排（实测那一帧 ~150ms）。
-    LaunchedEffect(pagerState.settledPage, detail) {
+    LaunchedEffect(detail) {
         if (detail == null) {
             scrollBehavior.state.heightOffset = 0f
             scrollBehavior.state.contentOffset = 0f
+            snapshotFlow { selected.intValue }.collect {
+                scrollBehavior.state.heightOffset = 0f
+                scrollBehavior.state.contentOffset = 0f
+            }
         } else {
-            // 新开的二级页从「未滚动」状态开始，否则会带着上次的底色
             detailScrollBehavior.state.heightOffset = 0f
             detailScrollBehavior.state.contentOffset = 0f
+        }
+    }
+
+    // 点底栏：更新选中页并跑一次 300ms 的 fade-through。
+    // 页面本身常驻，不重建、不重新请求 MCP；动画只在 draw 阶段改 alpha/scale。
+    fun selectPage(index: Int) {
+        val target = index.coerceIn(0, pages.lastIndex)
+        val current = selected.intValue
+        if (target == current) return
+        scope.launch {
+            // 先把进度归零再改选中态：新页面第一次组合时读到的就是 0，
+            // 不会先闪一帧完整页面再跳回透明。
+            tabProgress.snapTo(0f)
+            fromPage.intValue = current
+            selected.intValue = target
+            if (!visited.contains(target)) visited.add(target)
+            tabProgress.animateTo(1f, tween(durationMillis = TabTransitionMs, easing = LinearEasing))
         }
     }
 
@@ -219,14 +341,14 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
                     // 小爱一死，MCP（跑在小爱进程里）也就断了：立刻刷新一次，
                     // 让主页如实显示「不可达」，而不是留着上一秒的绿条。
                     reload++
-                    snackbar.showSnackbar(
-                        if (r.code == 1) "已重启超级小爱（它有常驻服务，进程已自动拉起）"
-                        else "已重启超级小爱，下次唤醒会重新加载模块",
+                    showHint(
+                        if (r.code == 1) "已重启小爱"
+                        else "已重启小爱，唤醒后生效",
                     )
                 }
-                r.code == -1 -> snackbar.showSnackbar("等待 root 授权超时：请在授权框里点「允许」")
-                r.code == -2 -> snackbar.showSnackbar(r.output)
-                else -> snackbar.showSnackbar("重启失败：${r.output.take(120)}")
+                r.code == -1 -> showHint("Root 授权超时：请在授权框点允许")
+                r.code == -2 -> showHint(r.output)
+                else -> showHint("重启失败：${r.output.take(120)}")
             }
         }
     }
@@ -238,15 +360,25 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
         // 底栏也不放在 Scaffold 里：它属于一级层（见下面的 Column）。
         // 放在这里的话，进二级页时它消失、返回提交那一刻又突然出现，
         // 一级页的可用高度随之变化——真机上就是「返回有突兀的闪回」。
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = {
+            // 底栏在页面层里、不在 Scaffold 的 bottomBar 槽，Scaffold 默认会把提示条放在
+            // 屏幕最底部（正好压住底栏）。一级页可见时按底栏实测高度把提示条抬到它上方；
+            // 二级页没有底栏，提示条留在底部。
+            SnackbarHost(
+                snackbar,
+                modifier = Modifier.padding(
+                    bottom = if (detail == null) bottomBarHeight else 0.dp,
+                ),
+            )
+        },
     ) { _ ->
-        val toast: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
+        val toast: (String) -> Unit = showHint
 
         // 一级页**始终留在树上**：预测性返回要能看见它，所以不能再和二级页共用
         // AnimatedContent 的「二选一」槽位（那会把一级页整个从树上换掉）。
         // 两层关系：一级页在下（永远在），二级页是覆盖在其上的 Surface。
         Box(Modifier.fillMaxSize()) {
-            // 一级层 = 自己的顶栏 + 分页，**整层一起**缩放淡入。
+            // 一级层 = 自己的顶栏 + 页面容器 + 底栏，**整层一起**缩放淡入。
             // 顶栏放进来才不会被覆盖层单独留在上面（这正是之前的显示冲突之一）。
             Column(
                 modifier = Modifier
@@ -273,17 +405,14 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
                 // 官方大标题模式：标题字号由组件自己按 expanded/collapsed 切换，
                 // 不要再往 64dp 的单行顶栏里塞 displaySmall（旧写法溢出了规范）。
                 //
-                // 标题跟 targetPage：点底栏那一刻就换。
-                // settledPage 要等「滑动真的停在目标页」才更新，点按大约是 300–400ms 之后，
-                // 真机上就是「标题慢半拍」；滑动时 targetPage 在确定去哪页的那一帧变，
-                // 与底栏选中态（currentPage）同帧，不会一前一后。
-                val titlePage = pagerState.targetPage.coerceIn(0, pages.lastIndex)
+                // 标题跟 selected：点底栏那一刻就换，与底栏选中态同帧，
+                // 不读动画进度，避免切页导致整个顶栏重组。
                 MediumFlexibleTopAppBar(
-                    title = { Text(pages[titlePage].label) },
+                    title = {
+                        Text(pages[selected.intValue.coerceIn(0, pages.lastIndex)].label)
+                    },
                     actions = {
-                        IconButton(onClick = { detail = Detail.Settings }) {
-                            Icon(Icons.Filled.Settings, contentDescription = "设置")
-                        }
+                        // 设置二级页已并入「配置」页，Root 检查是页面底部的一行入口；顶栏只保留重启小爱。
                         IconButton(onClick = { confirmRestart = true }) {
                             // refresh（转圈箭头）意为「重新加载数据」，这个动作是「重启小爱进程」，
                             // 语义要用 restart_alt。数据刷新已经在各页的下拉与自动刷新里。
@@ -296,55 +425,94 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
                     ),
                     scrollBehavior = scrollBehavior,
                 )
-                HorizontalPager(
-                    state = pagerState,
-                    contentPadding = PaddingValues(0.dp),
-                    // 预组装相邻页：默认只组装当前页，翻页时在滑动中途现场 compose，
-                    // 快速甩动时这一帧要 100ms+（实测 p95 125ms）。代价是三页常驻内存。
-                    beyondViewportPageCount = 1,
-                    modifier = Modifier.fillMaxSize().weight(1f),
-                ) { page ->
-                val content = Modifier
-                when (pages[page]) {
-                        Dest.Home -> HomeScreen(
-                            prefs = prefs,
-                            reloadKey = reload,
-                            onOpenEnhance = {
-                                scope.launch {
-                                    pagerState.animateScrollToPage(pages.indexOf(Dest.Enhance))
+                // 一级页容器：首次访问才组合，之后常驻。切页只动 graphicsLayer
+                // （alpha/scale/translationX），既不重组页面、也不重新发起 MCP 请求；
+                // 隐藏页整体平移到屏幕外，避免透明层拦截触摸。
+                Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+                    visited.forEach { page ->
+                        key(page) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val cur = selected.intValue
+                                        val prev = fromPage.intValue
+                                        val p = tabProgress.value
+                                        val exiting = page == prev && page != cur && p < 1f
+                                        when {
+                                            page == cur -> {
+                                                val enter = ((p - TabExitFraction) /
+                                                    (1f - TabExitFraction)).coerceIn(0f, 1f)
+                                                val eased = FastOutSlowInEasing.transform(enter)
+                                                alpha = eased
+                                                val s = 0.92f + 0.08f * eased
+                                                scaleX = s
+                                                scaleY = s
+                                                translationX = 0f
+                                            }
+                                            exiting -> {
+                                                alpha = (1f - p / TabExitFraction).coerceIn(0f, 1f)
+                                                scaleX = 1f
+                                                scaleY = 1f
+                                                translationX = 0f
+                                            }
+                                            else -> {
+                                                alpha = 0f
+                                                scaleX = 1f
+                                                scaleY = 1f
+                                                translationX = 2f * size.width
+                                            }
+                                        }
+                                    }
+                                    .pointerInput(page) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                if (selected.intValue != page) {
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            }
+                                        }
+                                    },
+                            ) {
+                                val content = Modifier.fillMaxSize()
+                                when (pages[page]) {
+                                    Dest.Home -> HomeScreen(
+                                        prefs = prefs,
+                                        reloadKey = reload,
+                                        modifier = content,
+                                        onMessage = toast,
+                                    )
+                                    Dest.Enhance -> EnhanceScreen(
+                                        prefs = prefs,
+                                        reloadKey = reload,
+                                        onOpen = { detail = it },
+                                        modifier = content,
+                                        onMessage = toast,
+                                    )
+                                    Dest.About -> AboutScreen(
+                                        prefs = prefs,
+                                        reloadKey = reload,
+                                        modifier = content,
+                                        onMessage = toast,
+                                        onOpenDetail = { detail = it },
+                                    )
                                 }
-                            },
-                            modifier = content,
-                            onMessage = toast,
-                        )
-                        Dest.Enhance -> EnhanceScreen(
-                            prefs = prefs,
-                            reloadKey = reload,
-                            onOpen = { detail = it },
-                            modifier = content,
-                            onMessage = toast,
-                        )
-                        Dest.About -> AboutScreen(
-                            prefs = prefs,
-                            reloadKey = reload,
-                            modifier = content,
-                            onMessage = toast,
-                            onOpenDetail = { detail = it },
-                        )
+                            }
+                        }
                     }
                 }
                 // 底栏也在这一层里：进二级页时跟着淡出，返回时跟着淡入，
                 // 一级页的高度自始至终不变（所以提交那一帧不会跳）。
-                ShortNavigationBar {
+                ShortNavigationBar(
+                    modifier = Modifier.onSizeChanged {
+                        bottomBarHeight = with(density) { it.height.toDp() }
+                    },
+                ) {
                     pages.forEachIndexed { index, d ->
                         ShortNavigationBarItem(
-                            selected = pagerState.currentPage == index,
-                            onClick = {
-                                scope.launch {
-                                    // 点底栏与滑动共用同一个 state：两边永远同步
-                                    pagerState.animateScrollToPage(index)
-                                }
-                            },
+                            selected = selected.intValue == index,
+                            onClick = { selectPage(index) },
                             icon = { Icon(d.icon, contentDescription = d.label) },
                             label = { Text(d.label) },
                         )
@@ -378,13 +546,10 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
                                     title = { Text(target.title) },
                                     navigationIcon = {
                                         IconButton(onClick = { closeDetail() }) {
-                                            Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                                            Icon(XiaoiIcons.ArrowLeft, contentDescription = "返回")
                                         }
                                     },
                                     actions = {
-                                        IconButton(onClick = { detail = Detail.Settings }) {
-                                            Icon(Icons.Filled.Settings, contentDescription = "设置")
-                                        }
                                         IconButton(onClick = { confirmRestart = true }) {
                                             Icon(XiaoiIcons.RestartAlt, contentDescription = "重启超级小爱")
                                         }
@@ -406,7 +571,7 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
                                         .navigationBarsPadding()
                                         .nestedScroll(detailScrollBehavior.nestedScrollConnection),
                                     onMessage = toast,
-                                    onRequestRestart = { confirmRestart = true },
+                                    onOpenDetail = { detail = it },
                                 )
                             }
                         }
@@ -449,21 +614,9 @@ private fun DetailContent(
     reloadKey: Int,
     modifier: Modifier,
     onMessage: (String) -> Unit,
-    onRequestRestart: () -> Unit,
+    onOpenDetail: (Detail) -> Unit,
 ) {
-    // 设置页自己管滚动（内部已有 verticalScroll），外层不能再套一层——
-    // 两层 verticalScroll 会让内层量到无限高度，直接抛 IllegalStateException。
-    if (detail == Detail.Settings) {
-        SettingsScreen(
-            prefs = prefs,
-            modifier = modifier,
-            onMessage = onMessage,
-            onRequestRestart = onRequestRestart,
-        )
-        return
-    }
-
-    // 支持页只有渠道地址和一张内置二维码，同样不依赖模块配置
+    // 支持页只有渠道地址和一张内置二维码，不依赖模块配置
     if (detail == Detail.Support) {
         SupportScreen(modifier = modifier, onMessage = onMessage)
         return
@@ -471,8 +624,7 @@ private fun DetailContent(
 
     val p = prefs ?: return
     when (detail) {
-        // 这两个在上面已处理（都不需要模块配置）
-        Detail.Settings -> Unit
+        // 这个在上面已处理（不需要模块配置）
         Detail.Support -> Unit
         Detail.Model -> Column(
             modifier = modifier
@@ -481,7 +633,7 @@ private fun DetailContent(
                 .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ModelCard(prefs = p, context = context, onMessage = onMessage)
+            ModelCard(prefs = p, context = context, onMessage = onMessage, onOpenDetail = onOpenDetail)
         }
         Detail.ModelTest -> Column(
             modifier = modifier
@@ -491,15 +643,6 @@ private fun DetailContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ModelTestScreen(prefs = p, onMessage = onMessage)
-        }
-        Detail.IslandTest -> Column(
-            modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            IslandTestScreen(prefs = p, onMessage = onMessage)
         }
         Detail.Memory -> Column(
             modifier = modifier

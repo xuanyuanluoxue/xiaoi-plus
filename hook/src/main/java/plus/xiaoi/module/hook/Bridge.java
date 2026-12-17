@@ -30,6 +30,9 @@ final class Bridge {
 
     private static final StatsCounter STATS = new StatsCounter();
 
+    /** 统计/记录的启动接线只做一次（避免重连时重复导入统计）。 */
+    private static volatile boolean sStatsWired;
+
     private static volatile BridgeServer sServer;
     private static volatile String sToken = "";
     private static volatile XposedModule sModule;
@@ -72,6 +75,25 @@ final class Bridge {
             sPort = configPort;
         }
         configPort.probe();
+
+        if (!sStatsWired) {
+            sStatsWired = true;
+            try {
+                RecordGlue.hydrateStats(STATS);
+                STATS.setListener(new StatsCounter.Listener() {
+                    @Override
+                    public void onCall(String tool, long at) {
+                        RecordGlue.recordStat(tool, at);
+                    }
+                });
+            } catch (Throwable t) {
+                log("记录接线异常（已忽略）：" + t);
+            }
+        }
+        try {
+            RecordGlue.cleanupIfDue(false);
+        } catch (Throwable ignored) {
+        }
 
         HostTools tools = new HostTools(module, config, STATS, configPort);
         // /health 的 version 是「对外版本」= SDK 版本（版本只有一个）；内核版本只在关于页与诊断里出现

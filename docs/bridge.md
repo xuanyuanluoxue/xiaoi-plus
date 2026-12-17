@@ -3,7 +3,7 @@
 > 模块跑在小爱进程里，顺手在 `127.0.0.1:8771` 开一个 MCP 服务端，并把自己注册进小爱的
 > 「个人 MCP 服务」。三处（界面 / curl / 小爱自己）问的是同一个问题：
 > **模块现在到底装上了没有、配的是什么、最近发生了什么。**
-> 协议版本 `2025-03-26`（`Contract.MCP_PROTOCOL`），工具 6 个只读 + 4 个完整档。
+> 协议版本 `2025-03-26`（`Contract.MCP_PROTOCOL`），工具 6 个只读 + 5 个完整档（含记录管理）。
 
 ## 是什么
 
@@ -58,7 +58,7 @@
 | 档位 | 怎么进 | 工具 |
 |---|---|---|
 | `readonly`（默认） | 不带参数，或带任何其它值 | `status` / `config` / `logs` / `stats` / `prompt` / `usage` |
-| `full` | 必须显式 `?profile=full` | 上面 6 个 + `memory` / `test_model` / `switch_model` / `island` |
+| `full` | 必须显式 `?profile=full` | 上面 6 个 + `memory` / `test_model` / `switch_model` / `records` / `island` |
 
 默认只读是刻意的：URL 写错、参数漏传、别人抄了一段配置，失败方向都应该是「少给权限」。
 小爱自动注册用的就是 `?profile=readonly`。在只读档调完整档工具会**明确报错**，不静默降级：
@@ -67,19 +67,20 @@
 工具 xiaoai_memory 不在 readonly 档位内；需要 ?profile=full
 ```
 
-## 工具（6 只读 + 4 完整）
+## 工具（6 只读 + 5 完整）
 
 | 工具 | 档位 | 参数 | 返回要点 |
 |---|---|---|---|
 | `xiaoai_status` | 只读 | — | 内核版本、`hooksActive`、`prefsWritable`、`redirectActive`、已适配版本、MCP 端口 |
 | `xiaoai_config` | 只读 | — | `endpointHost`、`apiKeyChars`、模型、标识、提示词模式与长度；full 档额外带 `editable`（明文，供界面回填） |
-| `xiaoai_logs` | 只读 | `limit`(1–300，默认 80) / `since` | `entries[{seq,t,level,msg}]`、`lastSeq`、`capacity`（环形缓冲 300 条） |
+| `xiaoai_logs` | 只读 | `limit`(1–300，默认 80) / `since`（旧增量语义）/ `scope`(live\|saved\|all) / `level`(I\|W\|E) / `q` / `days`(1–90) / `before` | 旧字段保留；新增 `persisted`、`redacted`、`hasMore`、`nextBefore`，`entries` 每行带 `id`/`role`。不传新参数且带 `since>0` 时行为与旧版一致 |
 | `xiaoai_stats` | 只读 | `days`(1–90，默认 7) | `summary` + `days[{date,total,tools{}}]` |
 | `xiaoai_prompt` | 只读 | — | 模式、正文、长度、占位符、出口数、注入命中次数、最近命中时间 |
-| `xiaoai_usage` | 只读 | `refresh` / `limit` | `local` / `official` / `upstream` / `officialDeltaEstimate` + `entries` |
+| `xiaoai_usage` | 只读 | `refresh` / `limit` / `range`(session\|today\|7d\|30d\|all) / `from` / `to` / `groupBy`(sourceModel\|source\|model\|day\|week\|month) / `bucket`(day\|week\|month) / `seg`(current\|all\|数字) / `cursor` | `local` / `router`（`official` 为同值兼容别名）/ `upstream` / `officialDeltaEstimate` + `entries`；新增 `calls`/`prompt`/`completion`/`reasoning`/`cached`/`cost`、`bySource`、`breakdown`、`series`、`detail`（倒序分页）、`nextCursor`、`segments`、`retention`、`persisted`、`schema` |
 | `xiaoai_memory` | 完整 | `file` / `op`(get\|append\|replace) / `section` / `text` / `limit` / `confirmToken` | 按 `##` 小节读写 `MEMORY.md` / `outline.md` |
 | `xiaoai_test_model` | 完整 | `endpoint` / `apiKey` / `model`（不填＝用当前配置） | 真发一次最小 chat 请求：`ok` / `status` / `ms` / `reply` / `error`。不写配置、不需要确认令牌，但会消耗一次极小额度，所以**不在只读档** |
 | `xiaoai_switch_model` | 完整 | `model` / `marker` / `promptText` / `promptMode` / `endpoint` / `apiKey` / `enabled` / `vision` / `forceUnsupported` / `confirmToken` | 写配置并热更新（`hotReloaded`） |
+| `xiaoai_records` | 完整 | `op`(status\|clearLogs\|clearUsage\|setRetention\|setEnabled) / `before` / `logsDays` / `logsMaxBytes` / `usageDays` / `usageMaxRows` / `dailyDays` / `upstreamDays` / `upstreamRows` / `statsDays` / `logs` / `usage` / `upstream` / `stats` / `confirmToken` | 记录状态、清空日志/用量、调整保留策略与落盘开关；除 `status` 外均走两步确认（60 秒有效、绑定参数指纹）。详见 [records.md](records.md) |
 | `xiaoai_island` | 完整 | `op`(probe\|show\|clear) / `id` / `title` / `text` / `rawParam` / `style`(focus\|plain) | 用小爱自己的 `super_island` 渠道投递 / 更新 / 收起一条岛；见下一节 |
 
 工具名、参数名、档位这些字符串只在 `sdk-protocol` 的 `ToolCatalog` 定义一次，
@@ -104,8 +105,9 @@
 投递的 extras：
 
 - `miui.focus.param`：按官方结构构建的 JSON（见下）；
-- `miui.focus.pics`：`Bundle`，`param_v2` 里 `picInfo.pic` 引用的那张图（模块现画一个位图，
-  不依赖资源 id——`setSmallIcon(int)` 的资源 id 是按**发通知的包**解析的，指向 `android` 会落空）。
+- `miui.focus.pics`：`Bundle`，`param_v2` 里 `picInfo.pic` 引用的那张图（取宿主小爱的应用图标
+  并转成位图，取不到才退回自绘蓝圆；不依赖资源 id——`setSmallIcon(int)` 的资源 id 是按
+  **发通知的包**解析的，指向 `android` 会落空）。
 
 `style=plain` 时不带任何 `miui.focus.*`，只走渠道；那等于普通通知，不会上岛。
 
@@ -116,15 +118,19 @@
 ```
 { "param_v2": {
     "protocol": 1, "business": "…",
+    "enableFloat": false, "updatable": true, "islandFirstFloat": false,
     "ticker": "…", "aodTitle": "…",
     "param_island": {
       "islandProperty": 1, "highlightColor": "#3482FF",
-      "bigIslandArea":  { "imageTextInfoLeft": { type, picInfo, textInfo } },
+      "bigIslandArea":  { "imageTextInfoLeft": { type, picInfo },  // A 区（左）：图标
+                          "textInfo": { title, content } },        // B 区（右）：内容
       "smallIslandArea": { "picInfo": { type, pic } } },
     "baseInfo": { "type": 1, "title": "…", "content": "…", "colorTitle": "…" } } }
 ```
 
-必传项：`business`、`param_island`、`bigIslandArea`、`smallIslandArea`。内层组件字段以
+必传项：`business`、`param_island`、`bigIslandArea`、`smallIslandArea`。
+`enableFloat` / `islandFirstFloat` 默认 `false`（轻通知：首次与更新都不自动展开成大岛）。
+内层组件字段以
 《小米超级岛通知模板库》为准——`textInfo` 的强调色开关叫 `showHighlightColor`，
 开发指南示例里写的 `useHighLight` 是旧名。
 

@@ -241,6 +241,23 @@ public final class XiaoiCore {
     /** 超级岛：官方开发指南地址。 */
     private static native String nativeIslandDocUrl();
 
+    // 记录（日志 / 用量 / 导出）
+    private static native String nativeRedact(String input);
+    private static native String nativeLogLine(long t, String role, long seq, String level, String msg);
+    private static native String nativeLogFilter(String lines, String level, String q,
+            long sinceMs, long untilMs, String beforeId, int limit);
+    private static native String nativeUsageLine(long t, String role, long seq, long seg,
+            String source, String model, long prompt, long completion, long reasoning,
+            long cached, double cost, String cur);
+    private static native String nativeUsageAggregate(String lines, String opts);
+    private static native String nativeUsageDetail(String lines, String opts);
+    private static native String nativeUsageArchive(String lines, String opts);
+    private static native String nativeUpstreamLine(long t, double used, double remaining,
+            String plan, String host);
+    private static native String nativeStatLine(long t, String tool);
+    private static native String nativeRetentionPlan(String files, String opts);
+    private static native String nativeExportMarkdown(String logs, String usage, String meta);
+
     // ------------------------------------------------------------- 安全包装
 
     /** 内核版本；不可用时返回空串。 */
@@ -413,6 +430,126 @@ public final class XiaoiCore {
             String v = nativeIslandDocUrl();
             return v == null ? "" : v;
         } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    // ------------------------------------------------------------- 记录（安全包装）
+
+    /** 脱敏；内核不可用时原样返回（调用方在不可用时本就不落盘）。 */
+    public static String safeRedact(String input) {
+        if (input == null) return "";
+        if (!sLoaded) return input;
+        try {
+            String v = nativeRedact(input);
+            return v == null ? input : v;
+        } catch (Throwable t) {
+            return input;
+        }
+    }
+
+    /** 编码一条日志行；内核不可用返回空串。 */
+    public static String safeLogLine(long t, String role, long seq, String level, String msg) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeLogLine(t, nz(role), seq, nz(level), nz(msg));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeLogFilter(String lines, String level, String q,
+            long sinceMs, long untilMs, String beforeId, int limit) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeLogFilter(nz(lines), nz(level), nz(q), sinceMs, untilMs, nz(beforeId), limit);
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeUsageLine(long t, String role, long seq, long seg, String source,
+            String model, long prompt, long completion, long reasoning, long cached,
+            double cost, String cur) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeUsageLine(t, nz(role), seq, seg, nz(source), nz(model),
+                    prompt, completion, reasoning, cached, cost, nz(cur));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeUsageAggregate(String lines, String opts) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeUsageAggregate(nz(lines), nz(opts));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeUsageDetail(String lines, String opts) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeUsageDetail(nz(lines), nz(opts));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeUsageArchive(String lines, String opts) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeUsageArchive(nz(lines), nz(opts));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeUpstreamLine(long t, double used, double remaining,
+            String plan, String host) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeUpstreamLine(t, used, remaining, nz(plan), nz(host));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeStatLine(long t, String tool) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeStatLine(t, nz(tool));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeRetentionPlan(String files, String opts) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeRetentionPlan(nz(files), nz(opts));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String safeExportMarkdown(String logs, String usage, String meta) {
+        if (!sLoaded) return "";
+        try {
+            String v = nativeExportMarkdown(nz(logs), nz(usage), nz(meta));
+            return v == null ? "" : v;
+        } catch (Throwable e) {
             return "";
         }
     }

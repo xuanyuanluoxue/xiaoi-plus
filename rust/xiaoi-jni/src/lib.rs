@@ -18,7 +18,7 @@
 //! 这些调用频率极低（每个进程启动时几次），跨语言开销可以忽略。
 
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jint, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jdouble, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 /// 把 Rust 字符串转成 Java String；失败时返回 null（Java 侧需判空）。
@@ -340,6 +340,197 @@ pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeIslandDocUrl(
     _class: JClass,
 ) -> jstring {
     to_jstring(&mut env, xiaoi_core::ISLAND_DOC_URL)
+}
+
+
+// ============================================================ 记录（日志 / 用量 / 导出）
+
+/// nativeRedact(input: String): String
+///
+/// 统一的脱敏函数：密钥、Bearer、URL 路径与 query 替换为 ***，只留 host。
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeRedact(
+    mut env: JNIEnv,
+    _class: JClass,
+    input: JString,
+) -> jstring {
+    let s = from_jstring(&mut env, &input).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::redact(&s))
+}
+
+/// nativeLogLine(t, role, seq, level, msg): String
+///
+/// 编码一条日志 JSONL 行（先脱敏、截断到 1024 字符）。
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeLogLine(
+    mut env: JNIEnv,
+    _class: JClass,
+    t: jlong,
+    role: JString,
+    seq: jlong,
+    level: JString,
+    msg: JString,
+) -> jstring {
+    let role = from_jstring(&mut env, &role).unwrap_or_default();
+    let level = from_jstring(&mut env, &level).unwrap_or_default();
+    let msg = from_jstring(&mut env, &msg).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::log_line(t, &role, seq, &level, &msg))
+}
+
+/// nativeLogFilter(lines, level, q, sinceMs, untilMs, beforeId, limit): String
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeLogFilter(
+    mut env: JNIEnv,
+    _class: JClass,
+    lines: JString,
+    level: JString,
+    q: JString,
+    since_ms: jlong,
+    until_ms: jlong,
+    before_id: JString,
+    limit: jint,
+) -> jstring {
+    let lines = from_jstring(&mut env, &lines).unwrap_or_default();
+    let level = from_jstring(&mut env, &level).unwrap_or_default();
+    let q = from_jstring(&mut env, &q).unwrap_or_default();
+    let before = from_jstring(&mut env, &before_id).unwrap_or_default();
+    let out = xiaoi_core::log_filter(
+        &lines,
+        &level,
+        &q,
+        since_ms,
+        until_ms,
+        &before,
+        if limit < 0 { 0 } else { limit as usize },
+    );
+    to_jstring(&mut env, &out)
+}
+
+/// nativeUsageLine(...): String
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeUsageLine(
+    mut env: JNIEnv,
+    _class: JClass,
+    t: jlong,
+    role: JString,
+    seq: jlong,
+    seg: jlong,
+    source: JString,
+    model: JString,
+    prompt: jlong,
+    completion: jlong,
+    reasoning: jlong,
+    cached: jlong,
+    cost: jdouble,
+    cur: JString,
+) -> jstring {
+    let role = from_jstring(&mut env, &role).unwrap_or_default();
+    let source = from_jstring(&mut env, &source).unwrap_or_default();
+    let model = from_jstring(&mut env, &model).unwrap_or_default();
+    let cur = from_jstring(&mut env, &cur).unwrap_or_default();
+    let out = xiaoi_core::usage_line(
+        t, &role, seq, seg, &source, &model, prompt, completion, reasoning, cached, cost, &cur,
+    );
+    to_jstring(&mut env, &out)
+}
+
+/// nativeUsageAggregate(lines, optsJson): String
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeUsageAggregate(
+    mut env: JNIEnv,
+    _class: JClass,
+    lines: JString,
+    opts: JString,
+) -> jstring {
+    let lines = from_jstring(&mut env, &lines).unwrap_or_default();
+    let opts = from_jstring(&mut env, &opts).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::usage_aggregate(&lines, &opts))
+}
+
+/// nativeUsageDetail(lines, optsJson): String
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeUsageDetail(
+    mut env: JNIEnv,
+    _class: JClass,
+    lines: JString,
+    opts: JString,
+) -> jstring {
+    let lines = from_jstring(&mut env, &lines).unwrap_or_default();
+    let opts = from_jstring(&mut env, &opts).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::usage_detail(&lines, &opts))
+}
+
+/// nativeUsageArchive(lines, optsJson): String
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeUsageArchive(
+    mut env: JNIEnv,
+    _class: JClass,
+    lines: JString,
+    opts: JString,
+) -> jstring {
+    let lines = from_jstring(&mut env, &lines).unwrap_or_default();
+    let opts = from_jstring(&mut env, &opts).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::usage_archive(&lines, &opts))
+}
+
+/// nativeUpstreamLine(t, used, remaining, plan, host): String
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeUpstreamLine(
+    mut env: JNIEnv,
+    _class: JClass,
+    t: jlong,
+    used: jdouble,
+    remaining: jdouble,
+    plan: JString,
+    host: JString,
+) -> jstring {
+    let plan = from_jstring(&mut env, &plan).unwrap_or_default();
+    let host = from_jstring(&mut env, &host).unwrap_or_default();
+    to_jstring(
+        &mut env,
+        &xiaoi_core::upstream_line(t, used, remaining, &plan, &host),
+    )
+}
+
+/// nativeStatLine(t, tool): String
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeStatLine(
+    mut env: JNIEnv,
+    _class: JClass,
+    t: jlong,
+    tool: JString,
+) -> jstring {
+    let tool = from_jstring(&mut env, &tool).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::stat_line(t, &tool))
+}
+
+/// nativeRetentionPlan(filesJson, optsJson): String
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeRetentionPlan(
+    mut env: JNIEnv,
+    _class: JClass,
+    files: JString,
+    opts: JString,
+) -> jstring {
+    let files = from_jstring(&mut env, &files).unwrap_or_default();
+    let opts = from_jstring(&mut env, &opts).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::retention_plan(&files, &opts))
+}
+
+/// nativeExportMarkdown(logJsonl, usageJson, metaJson): String
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeExportMarkdown(
+    mut env: JNIEnv,
+    _class: JClass,
+    logs: JString,
+    usage: JString,
+    meta: JString,
+) -> jstring {
+    let logs = from_jstring(&mut env, &logs).unwrap_or_default();
+    let usage = from_jstring(&mut env, &usage).unwrap_or_default();
+    let meta = from_jstring(&mut env, &meta).unwrap_or_default();
+    to_jstring(&mut env, &xiaoi_core::export_markdown(&logs, &usage, &meta))
 }
 
 fn profile(env: &mut JNIEnv, version: &JString) -> Option<&'static xiaoi_core::Profile> {

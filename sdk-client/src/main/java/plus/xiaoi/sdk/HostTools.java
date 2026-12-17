@@ -241,6 +241,112 @@ public final class HostTools {
         return call(ToolCatalog.SWITCH_MODEL, confirmed);
     }
 
+    // ------------------------------------------------------------- 记录（0.6.0）
+
+    /**
+     * 落盘日志查询：{@code scope} live/saved/all，外加级别/关键字/天数/翻页游标。
+     * 不传这些参数时与 {@link #logs(int, long)} 行为一致。
+     */
+    public McpClient.Result logsQuery(String scope, String level, String q, int days,
+                                      String before, int limit) {
+        Map<String, Object> args = Json.obj();
+        if (limit > 0) args.put(ToolCatalog.ARG_LIMIT, Integer.valueOf(limit));
+        if (scope != null && scope.length() > 0) args.put(ToolCatalog.ARG_SCOPE, scope);
+        if (level != null && level.length() > 0) args.put(ToolCatalog.ARG_LEVEL, level);
+        if (q != null && q.length() > 0) args.put(ToolCatalog.ARG_Q, q);
+        if (days > 0) args.put(ToolCatalog.ARG_DAYS, Integer.valueOf(days));
+        if (before != null && before.length() > 0) args.put(ToolCatalog.ARG_BEFORE, before);
+        return call(ToolCatalog.LOGS, args);
+    }
+
+    /**
+     * 记录版用量查询：range/groupBy/bucket/seg/cursor 都可由服务端取默认。
+     *
+     * @param range   session / today / 7d / 30d / all；空串用服务端默认
+     * @param groupBy sourceModel / source / model / day / week / month；空串用服务端默认
+     * @param bucket  day / week / month；空串用服务端默认
+     * @param seg     current / all / 数字；空串用服务端默认
+     * @param limit   明细条数上限，0 = 只要聚合
+     */
+    public McpClient.Result usageQuery(String range, String groupBy, String bucket,
+                                       String seg, int limit, boolean refresh) {
+        Map<String, Object> args = Json.obj();
+        args.put("refresh", Boolean.valueOf(refresh));
+        args.put("limit", Integer.valueOf(Math.max(0, limit)));
+        if (range != null && range.length() > 0) args.put(ToolCatalog.ARG_RANGE, range);
+        if (groupBy != null && groupBy.length() > 0) args.put(ToolCatalog.ARG_GROUP_BY, groupBy);
+        if (bucket != null && bucket.length() > 0) args.put(ToolCatalog.ARG_BUCKET, bucket);
+        if (seg != null && seg.length() > 0) args.put(ToolCatalog.ARG_SEG, seg);
+        return call(ToolCatalog.USAGE, args);
+    }
+
+    /** 带游标的用量明细续页（其余参数同上）。 */
+    public McpClient.Result usageQueryCursor(String range, String seg, String cursor, int limit) {
+        Map<String, Object> args = Json.obj();
+        args.put("refresh", Boolean.FALSE);
+        args.put("limit", Integer.valueOf(Math.max(1, limit)));
+        if (range != null && range.length() > 0) args.put(ToolCatalog.ARG_RANGE, range);
+        if (seg != null && seg.length() > 0) args.put(ToolCatalog.ARG_SEG, seg);
+        if (cursor != null && cursor.length() > 0) args.put(ToolCatalog.ARG_CURSOR, cursor);
+        return call(ToolCatalog.USAGE, args);
+    }
+
+    /** 记录状态（只读，不需要确认）。 */
+    public McpClient.Result recordsStatus() {
+        return records(ToolCatalog.OP_STATUS, null);
+    }
+
+    /** 清空已落盘日志（写操作，自动两步确认）。 */
+    public McpClient.Result recordsClearLogs() {
+        return records(ToolCatalog.OP_CLEAR_LOGS, null);
+    }
+
+    /**
+     * 清空用量记录（写操作，自动两步确认）。
+     *
+     * @param beforeMs 毫秒时间戳；{@code > 0} 只清更早的，{@code <= 0} 全清
+     */
+    public McpClient.Result recordsClearUsage(long beforeMs) {
+        Map<String, Object> args = Json.obj();
+        if (beforeMs > 0L) args.put(ToolCatalog.ARG_BEFORE, Long.valueOf(beforeMs));
+        return records(ToolCatalog.OP_CLEAR_USAGE, args);
+    }
+
+    /** 调整保留策略（写操作，自动两步确认）。键见 {@code xiaoai_records} 的入参。 */
+    public McpClient.Result recordsSetRetention(Map<String, Object> retention) {
+        return records(ToolCatalog.OP_SET_RETENTION, retention);
+    }
+
+    /** 开关四类落盘（写操作，自动两步确认）。键：logs/usage/upstream/stats。 */
+    public McpClient.Result recordsSetEnabled(Map<String, Object> flags) {
+        return records(ToolCatalog.OP_SET_ENABLED, flags);
+    }
+
+    /**
+     * 记录管理的通用入口：{@code op=status} 直接返回；写操作自动走两步确认
+     * （服务端返回 confirmToken 就带令牌重放一次）。
+     */
+    public McpClient.Result records(String op, Map<String, Object> fields) {
+        Map<String, Object> args = Json.obj();
+        args.put(ToolCatalog.ARG_OP, op == null || op.length() == 0 ? ToolCatalog.OP_STATUS : op);
+        if (fields != null) {
+            for (Map.Entry<String, Object> e : fields.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null) args.put(e.getKey(), e.getValue());
+            }
+        }
+        McpClient.Result first = call(ToolCatalog.RECORDS, args);
+        if (!first.ok) return first;
+        Map<String, Object> payload = first.toolPayload();
+        if (payload == null) return first;
+        Object token = payload.get(ToolCatalog.ARG_CONFIRM);
+        if (!(token instanceof String) || ((String) token).length() == 0) {
+            return first;
+        }
+        Map<String, Object> confirmed = new LinkedHashMap<String, Object>(args);
+        confirmed.put(ToolCatalog.ARG_CONFIRM, token);
+        return call(ToolCatalog.RECORDS, confirmed);
+    }
+
     // ------------------------------------------------------------- 内部
 
     private McpClient.Result call(String tool, Map<String, Object> args) {

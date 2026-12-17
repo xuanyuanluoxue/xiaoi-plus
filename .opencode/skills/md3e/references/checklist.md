@@ -21,7 +21,7 @@
 
 - [ ] 分组卡用 `shapes.medium`（12dp）+ `surfaceContainerHighest` + 16dp 内边距；行用 `SegmentedListItem`
 - [ ] 页面左右 20dp；卡片内 16dp；卡片之间 8dp；间距落在 M3 spacing scale 上
-- [ ] 同一卡组内 2dp 缝隙（`SegmentedGap`），卡组之间 12dp（不是 0，也不是 24）
+- [ ] 同一卡组内 2dp 缝隙（`SegmentedGap`），页内模块间距 8dp（`SectionLabel` 自带 12dp 上边距）
 - [ ] 页面底部留白，最后一张卡不贴底栏
 - [ ] 行卡片**没有手写圆角**：用的是 `segmentedShapes(index, count)`
 

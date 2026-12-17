@@ -112,7 +112,12 @@ final class ConfigFile {
         if (s == null) return "小爱配置目录不可用";
         String err = s.write(cfg);
         if (err != null) return err;
-        HookInstaller.setConfig(toTarget(cfg));
+        TargetConfig target = toTarget(cfg);
+        HookInstaller.setConfig(target);
+        try {
+            RecordGlue.syncSegment(target.baseUrl, target.model);
+        } catch (Throwable ignored) {
+        }
         Bridge.log("配置已写入并热更新：" + s.file());
         return null;
     }

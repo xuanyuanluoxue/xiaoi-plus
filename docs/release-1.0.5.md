@@ -1,6 +1,6 @@
 # 1.0.5 与 1.0.5-20261214
 
-> **更早的版本**（当前版本见 [release-1.0.8](release-1.0.8.md)）：APK `versionName=1.0.5-20261214` / `versionCode=12` · SDK 0.6.0 · 内核 0.2.0
+> **更早的版本**（当前版本见 [release-1.0.9](release-1.0.9.md)）：APK `versionName=1.0.5-20261214` / `versionCode=12` · SDK 0.6.0 · 内核 0.2.0
 > 与 1.0.4 同一把签名钥匙，可直接 `install -r` 覆盖。真机证据与限制全文见 [v1.0.md](v1.0.md)。
 
 ## 一、1.0.5（`versionCode 11`）：修了会把用户搞懵的 bug

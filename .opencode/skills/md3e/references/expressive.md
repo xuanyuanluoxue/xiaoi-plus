@@ -82,7 +82,7 @@ RowGroup {                                   // spacedBy(ListItemDefaults.Segmen
 | `MaterialExpressiveTheme` | **stable**（1.5.0 已 graduate） | 本项目在用；`@OptIn` 已冗余，不报错 |
 | `MotionScheme.expressive()` | **stable** | 本项目在用；`LocalMotionScheme` 已弃用，用 `MaterialTheme.motionScheme` |
 | `ShortNavigationBar` / `ShortNavigationBarItem` | **stable** | 本项目在用；`@OptIn` 冗余 |
-| `SegmentedListItem` + `ListItemDefaults.segmentedShapes()` / `SegmentedGap` | **stable**（1.5.0 新增） | 本项目在用（`Common.kt` 的 `RowGroup` / `SegmentedRow` 就包着它） |
+| `SegmentedListItem` + `ListItemDefaults.segmentedShapes()` / `SegmentedGap` | **stable**（1.5.0 新增） | 本项目在用：日志页直接用 `SegmentedListItem`；`Common.kt` 的 `RowGroup` 用 `SegmentedGap`，`SegmentedRow` 用 `segmentedShapes` 形状但自排 `Row`（官方组件在说明折行时图标不居中） |
 | `ButtonGroup` / `SplitButton` | **stable** | 未用（本项目没有并列动作） |
 | `FloatingToolbar` / `HorizontalFloatingToolbar` | **stable** | 未用（设置页不适合） |
 | `ToggleButton` 家族 | **stable** | 未用 |

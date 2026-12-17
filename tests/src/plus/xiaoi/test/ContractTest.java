@@ -4,6 +4,7 @@ package plus.xiaoi.test;
 import plus.xiaoi.module.core.Contract;
 import plus.xiaoi.module.core.ErrorCatalog;
 import plus.xiaoi.module.core.SdkInfo;
+import plus.xiaoi.module.core.ToolCatalog;
 
 /**
  * 契约常量与错误码表的守护测试。
@@ -61,6 +62,32 @@ public final class ContractTest {
         T.ok("MAX_BODY_BYTES 为正", Contract.MAX_BODY_BYTES > 0);
         T.ok("MAX_HEADER_LINE 为正", Contract.MAX_HEADER_LINE > 0);
         T.ok("MAX_HEADER_LINES 为正", Contract.MAX_HEADER_LINES > 0);
+
+        // ---------------------------------------------------------- 记录契约（0.6.0）
+        T.eq("RECORDS 工具名", "xiaoai_records", ToolCatalog.RECORDS);
+        T.ok("XiaoaiRecords 在完整档额外工具里",
+                ToolCatalog.WRITE_EXTRA.contains(ToolCatalog.RECORDS));
+        T.ok("XiaoaiRecords 不在只读档", !ToolCatalog.READONLY.contains(ToolCatalog.RECORDS));
+        T.ok("只读档仍为 6 个", ToolCatalog.READONLY.size() == 6);
+        T.eq("RECORD_SCHEMA", Integer.valueOf(1), Integer.valueOf(Contract.RECORD_SCHEMA));
+        T.eq("LOG_MSG_MAX_CHARS", Integer.valueOf(1024), Integer.valueOf(Contract.LOG_MSG_MAX_CHARS));
+        T.eq("日志默认保留 7 天", Integer.valueOf(7),
+                Integer.valueOf(Contract.RECORDS_LOGS_DAYS_DEFAULT));
+        T.eq("日志上限默认 2MB", Long.valueOf(2L * 1024L * 1024L),
+                Long.valueOf(Contract.RECORDS_LOGS_MAX_BYTES_DEFAULT));
+        T.eq("用量默认保留 90 天", Integer.valueOf(90),
+                Integer.valueOf(Contract.RECORDS_USAGE_DAYS_DEFAULT));
+        T.eq("用量行数上限默认 2 万", Integer.valueOf(20000),
+                Integer.valueOf(Contract.RECORDS_USAGE_ROWS_MAX_DEFAULT));
+        T.eq("日汇总默认保留 366 天", Integer.valueOf(366),
+                Integer.valueOf(Contract.RECORDS_DAILY_DAYS_DEFAULT));
+        T.eq("上游默认保留 90 天", Integer.valueOf(90),
+                Integer.valueOf(Contract.RECORDS_UPSTREAM_DAYS_DEFAULT));
+        T.eq("上游行数默认 2000", Integer.valueOf(2000),
+                Integer.valueOf(Contract.RECORDS_UPSTREAM_ROWS_MAX_DEFAULT));
+        T.ok("记录默认值不超过上限",
+                Contract.RECORDS_LOGS_DAYS_DEFAULT <= Contract.LOGS_SAVED_DAYS_MAX
+                        && Contract.RECORDS_USAGE_DAYS_DEFAULT <= Contract.RECORDS_USAGE_DAYS_MAX);
 
         // ---------------------------------------------------------- 缺省值不超过上限
         T.ok("LOGS 默认 ≤ 上限",

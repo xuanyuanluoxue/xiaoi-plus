@@ -4,8 +4,10 @@ package plus.xiaoi.module.ui
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -16,27 +18,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import plus.xiaoi.module.core.Contract
 import plus.xiaoi.module.core.config.ModelPreferences
 
 /**
- * 「增强 → 超级岛测试」。
+ * 「配置 → MCP → 超级岛」折叠板块的内容（默认收起，展开后才组合并发起探测）。
  *
- * <p>它做三件事，顺序就是页面顺序：</p>
+ * <p>按任务顺序排成五张同级卡片：</p>
  * <ol>
- *   <li><b>探能力</b>：系统有没有开岛、焦点通知协议版本、小爱有没有 {@code super_island}
- *       渠道、通知是否被关。这些是「投递了也不会显示」的常见原因，先摆出来。</li>
- *   <li><b>投递</b>：用小爱自己的岛渠道发一条，同一个 id 再点就是更新那一条。</li>
- *   <li><b>校准</b>：默认 JSON 按小米官方《开发指南》的 {@code param_v2} 结构构建
- *       （{@code param_island} + 必传的 {@code business} + {@code baseInfo}）。想换模板就把
- *       整段 JSON 贴进「高级」原样投递，不用等模块发版。</li>
+ *   <li><b>设备能力</b>：系统岛开关、焦点通知协议与权限、小爱 {@code super_island} 渠道、通知权限；
+ *       有阻塞项会标红。</li>
+ *   <li><b>投递测试</b>：用小爱自己的岛渠道发一条；同一个 id 再发就是更新那一条。</li>
+ *   <li><b>投递结果</b>：显示投递回执与参数原文。</li>
+ *   <li><b>高级 JSON</b>：默认收起；展开后可编辑 {@code miui.focus.param} 原文，
+ *       并选择是否用这段 JSON 投递（未开自定义时仍由标题/正文现构）。</li>
+ *   <li><b>官方说明</b>：内核带回的字段说明与文档地址。</li>
  * </ol>
  *
- * <p>页面不会说「成功显示」——工具返回的 {@code visible} 永远是 {@code unknown}。
- * 看见了岛是看见了，没看见就是没看见，界面不替系统下结论。</p>
+ * <p>界面不说「已显示」：系统不回传 {@code visible}（恒为 unknown），看见了就是看见了。</p>
  */
 @Composable
 fun IslandTestScreen(
@@ -60,6 +64,7 @@ fun IslandTestScreen(
     var spec by remember { mutableStateOf("") }
     var docUrl by remember { mutableStateOf("") }
     var showSpec by remember { mutableStateOf(false) }
+    var jsonOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Map<*, *>?>(null) }
 
@@ -76,7 +81,7 @@ fun IslandTestScreen(
 
     fun run(op: String) {
         if (token.isBlank()) {
-            onMessage("先打开「MCP」——岛是经它触发的")
+            onMessage("先打开 MCP")
             return
         }
         busy = true
@@ -113,53 +118,117 @@ fun IslandTestScreen(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel("设备能力")
-
+        // ------------------------------------------------------------ 设备能力
         SectionCard(
-            title = "这台设备的超级岛",
-            subtitle = if (probing) "探测中…" else "投递之前先确认「有没有地方显示」",
+            title = "设备能力",
+            subtitle = when {
+                probing -> "正在探测…"
+                token.isBlank() -> "先打开「MCP」填入令牌，才能探测"
+                else -> "标红项需要先处理；都正常再投递测试"
+            },
         ) {
             val p = probe
             if (p == null) {
-                EmptyHint(if (token.isBlank()) "需要先打开「MCP」" else "读取失败，点下面重试一次")
+                when {
+                    probing -> EmptyHint("正在探测设备能力…")
+                    token.isBlank() -> InfoBanner(
+                        text = "先打开「MCP」并填入令牌，岛要经它触发",
+                        icon = XiaoiIcons.LinkOff,
+                        warn = true,
+                    )
+                    else -> InfoBanner(
+                        text = "没读到设备能力，点下面「重新探测」再试一次",
+                        icon = XiaoiIcons.Error,
+                        warn = true,
+                    )
+                }
             } else {
-                KeyValueRow(
-                    "系统开关",
-                    if (p["deviceIslandEnabled"] == true) "已开启" else "未开启",
+                val islandOn = p["deviceIslandEnabled"] == true
+                val protocol = (p["focusProtocol"] as? Number)?.toInt() ?: 0
+                val protocolOld = protocol in 1..2
+                val focusPerm = (p["focusPermission"] as? String).orEmpty()
+                val focusDenied = focusPerm == "denied"
+                val channelOk = p["channelExists"] == true
+                val notifOn = p["notificationsEnabled"] == true
+                // 会挡住上岛的情况都算阻塞项：开关、协议过旧、通知被关、缺岛渠道、焦点权限被拒
+                val blocked = !islandOn || protocolOld || !notifOn || !channelOk || focusDenied
+
+                when {
+                    blocked -> StatusPill(
+                        on = false,
+                        onText = "",
+                        offText = "有阻塞项，先处理下方标红项",
+                        warnOnFalse = true,
+                    )
+                    focusPerm == "granted" -> StatusPill(
+                        on = true,
+                        onText = "已具备上岛条件，可以投递测试",
+                        offText = "",
+                        warnOnFalse = true,
+                    )
+                    else -> StatusPill(
+                        on = false,
+                        onText = "",
+                        offText = "焦点权限查不到，投递后以屏幕为准",
+                        warnOnFalse = false,
+                    )
+                }
+
+                CapabilityRow(
+                    label = "系统岛开关",
+                    value = if (islandOn) "已开启" else "未开启",
+                    ok = islandOn,
                 )
-                KeyValueRow(
-                    "焦点通知协议",
-                    (p["focusProtocol"] as? Number)?.toString().orEmpty().ifBlank { "—" } +
+                CapabilityRow(
+                    label = "焦点通知协议",
+                    value = (p["focusProtocol"] as? Number)?.toString().orEmpty().ifBlank { "—" } +
                         " · " + (p["focusProtocolMeaning"] as? String).orEmpty().ifBlank { "未知" },
+                    ok = when {
+                        protocolOld -> false
+                        protocol >= 3 -> true
+                        else -> null
+                    },
                 )
-                KeyValueRow(
-                    "焦点通知权限",
-                    when (p["focusPermission"]) {
+                CapabilityRow(
+                    label = "焦点通知权限",
+                    value = when (focusPerm) {
                         "granted" -> "已开启（能上岛）"
                         "denied" -> "已关闭（会退化成普通通知）"
                         else -> "查不到"
                     },
+                    ok = when (focusPerm) {
+                        "granted" -> true
+                        "denied" -> false
+                        else -> null
+                    },
                 )
-                KeyValueRow(
-                    "小爱岛渠道",
-                    if (p["channelExists"] == true) {
+                CapabilityRow(
+                    label = "小爱岛渠道",
+                    value = if (channelOk) {
                         "super_island · 重要度 " + p["channelImportance"]
                     } else {
                         "没有（会退回自建渠道，系统不认）"
                     },
+                    ok = channelOk,
                 )
-                KeyValueRow(
-                    "通知权限",
-                    if (p["notificationsEnabled"] == true) "已允许" else "被关掉了",
+                CapabilityRow(
+                    label = "通知权限",
+                    value = if (notifOn) "已允许" else "被关掉了",
+                    ok = notifOn,
                 )
-                KeyValueRow("宿主包名", (p["app"] as? String).orEmpty().ifBlank { "—" })
+                CapabilityRow(
+                    label = "宿主包名",
+                    value = (p["app"] as? String).orEmpty().ifBlank { "—" },
+                    ok = null,
+                    mono = true,
+                )
+
                 val note = (p["note"] as? String).orEmpty()
                 if (note.isNotEmpty()) {
-                    val bad = p["deviceIslandEnabled"] != true || p["focusPermission"] == "denied"
                     InfoBanner(
                         text = note,
-                        icon = if (bad) XiaoiIcons.Error else XiaoiIcons.Bolt,
-                        warn = bad,
+                        icon = if (blocked) XiaoiIcons.Error else XiaoiIcons.CheckCircle,
+                        warn = blocked,
                     )
                 }
             }
@@ -170,16 +239,15 @@ fun IslandTestScreen(
             ) { Text(if (probing) "探测中…" else "重新探测") }
         }
 
-        SectionLabel("投递")
-
+        // ------------------------------------------------------------ 投递测试
         SectionCard(
-            title = "弹一条岛",
-            subtitle = "同一个 id 再点就是更新那一条，不会叠一堆",
+            title = "投递测试",
+            subtitle = "同一个 id 再发就是更新那一条，不会叠出多条",
         ) {
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it.take(Contract.NOTIFY_ISLAND_TITLE_MAX) },
-                label = { Text("岛上的大字") },
+                label = { Text("标题（岛上大字）") },
                 singleLine = true,
                 supportingText = {
                     Text("${title.length} / ${Contract.NOTIFY_ISLAND_TITLE_MAX}")
@@ -189,18 +257,12 @@ fun IslandTestScreen(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(Contract.NOTIFY_ISLAND_MAX) },
-                label = { Text("岛上的正文") },
+                label = { Text("正文（岛上小字）") },
                 singleLine = true,
                 supportingText = {
                     Text("${text.length} / ${Contract.NOTIFY_ISLAND_MAX}")
                 },
                 modifier = Modifier.fillMaxWidth(),
-            )
-            SwitchRow(
-                headline = "带焦点参数",
-                supporting = "开＝带 miui.focus.param；关＝普通通知，只靠岛渠道",
-                checked = focusStyle,
-                onCheckedChange = { focusStyle = it },
             )
             OutlinedTextField(
                 value = islandId,
@@ -210,50 +272,59 @@ fun IslandTestScreen(
                 supportingText = { Text("同一个 id = 同一条岛") },
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            Button(
-                onClick = { run("show") },
-                enabled = !busy && token.isNotBlank(),
+            SwitchRow(
+                headline = "带焦点参数",
+                supporting = "开＝带 miui.focus.param；关＝普通通知，只靠岛渠道",
+                checked = focusStyle,
+                onCheckedChange = { focusStyle = it },
+            )
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (busy) "投递中…" else "显示 / 更新超级岛") }
-
-            OutlinedButton(
-                onClick = { run("clear") },
-                enabled = !busy && token.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("收起") }
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { run("show") },
+                    enabled = !busy && token.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) { Text(if (busy) "投递中…" else "显示 / 更新") }
+                OutlinedButton(
+                    onClick = { run("clear") },
+                    enabled = !busy && token.isNotBlank(),
+                ) { Text("收起") }
+            }
         }
 
-        SectionLabel("结果")
-
+        // ------------------------------------------------------------ 结果
         val r = result
         SectionCard(
-            title = "上一次投递",
-            subtitle = "delivered 只代表「通知已交给系统」；会不会画成岛要眼睛看",
+            title = "投递结果",
+            subtitle = "成功只代表系统收下了通知，不代表屏幕上一定有岛",
         ) {
             if (r == null) {
-                EmptyHint("还没投递过")
+                EmptyHint("还没投递过，填好上面的内容点「显示 / 更新」试试")
             } else {
                 val ok = r["ok"] == true
+                val delivered = r["delivered"] == true
+                val channelOk = r["channelExists"] == true
                 InfoBanner(
                     text = when {
                         !ok -> "投递失败：" + (r["error"] ?: "未知原因")
-                        r["delivered"] == true && r["channelExists"] == true ->
+                        delivered && channelOk ->
                             "已投递到小爱的超级岛渠道 · 幂等键 " + r["id"]
-                        r["delivered"] == true ->
-                            "已投递，但没有小爱的岛渠道，系统不会渲染成岛"
+                        delivered -> "已交给系统，但没有小爱的岛渠道，系统不会画成岛"
                         else -> (r["note"] as? String).orEmpty().ifBlank { "已收起" }
                     },
                     icon = if (ok) XiaoiIcons.CheckCircle else XiaoiIcons.Error,
                     warn = !ok,
                 )
                 if (r["channel"] != null) {
-                    KeyValueRow("渠道", (r["channel"] as? String).orEmpty())
+                    KeyValueRow("渠道", (r["channel"] as? String).orEmpty(), mono = true)
                 }
                 if (r["paramSource"] == "raw") {
                     InfoBanner(
-                        text = "这次用的是「高级」里贴的原文，模块没有改写它。",
-                        icon = XiaoiIcons.Bolt,
+                        text = "这次用的是「高级」里贴的 JSON 原文，模块没有改写它。",
+                        icon = XiaoiIcons.DataObject,
                         warn = false,
                     )
                 }
@@ -270,68 +341,126 @@ fun IslandTestScreen(
                 }
                 val note = (r["note"] as? String).orEmpty()
                 if (note.isNotBlank()) EmptyHint(note)
+                Text(
+                    "系统不回报是否真的显示（visible 恒为 unknown）：看见了就是看见了。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
-        SectionLabel("高级")
-
+        // ------------------------------------------------------------ 高级 JSON（默认收起）
         SectionCard(
-            title = "自定义 miui.focus.param",
-            subtitle = "下面是内核按官方结构生成的样例，改动后可以直接点按钮投递",
+            title = "高级 JSON",
+            subtitle = when {
+                jsonOpen -> "编辑 miui.focus.param 原文；改完可直接用这段 JSON 发送"
+                useRaw -> "当前按自定义 JSON 原文投递；展开可编辑或改回自动生成"
+                else -> "一般不用动；需要换模板或调试原文时再展开编辑"
+            },
         ) {
-            SwitchRow(
-                headline = "用这段 JSON 投递",
-                supporting = "关掉＝用上面的标题/正文让内核现构一份",
-                checked = useRaw,
-                onCheckedChange = { useRaw = it },
+            ExpandButton(
+                expanded = jsonOpen,
+                onToggle = { jsonOpen = !jsonOpen },
+                expandText = "展开高级 JSON",
+                collapseText = "收起高级 JSON",
             )
-            OutlinedTextField(
-                value = raw,
-                onValueChange = { raw = it },
-                label = { Text("miui.focus.param 原文") },
-                placeholder = { Text("{\"param_v2\":{…}}") },
-                minLines = 6,
-                maxLines = 14,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                onClick = {
-                    useRaw = true
-                    run("show")
-                },
-                enabled = !busy && token.isNotBlank() && raw.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("用这段 JSON 触发") }
-            OutlinedButton(
-                onClick = {
-                    if (sample.isNotBlank()) {
-                        raw = sample
+            if (jsonOpen) {
+                SwitchRow(
+                    headline = "改用自定义 JSON 原文",
+                    supporting = "开：用下方原文投递；关：由上面的标题和正文现构",
+                    checked = useRaw,
+                    onCheckedChange = { useRaw = it },
+                )
+                OutlinedTextField(
+                    value = raw,
+                    onValueChange = { raw = it },
+                    label = { Text("miui.focus.param 原文") },
+                    placeholder = { Text("{\"param_v2\":{…}}") },
+                    supportingText = { Text("已预填官方样例，可直接修改后发送") },
+                    minLines = 6,
+                    maxLines = 14,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
                         useRaw = true
-                    }
-                },
-                enabled = sample.isNotBlank() && !busy,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("恢复官方样例") }
+                        run("show")
+                    },
+                    enabled = !busy && token.isNotBlank() && raw.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("用这段 JSON 发送") }
+                OutlinedButton(
+                    onClick = {
+                        if (sample.isNotBlank()) {
+                            raw = sample
+                            useRaw = true
+                        }
+                    },
+                    enabled = sample.isNotBlank() && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("恢复官方样例") }
+            }
         }
 
-        SectionLabel("官方说明")
-
+        // ------------------------------------------------------------ 官方说明
         SectionCard(
-            title = "miui.focus.param 怎么调",
-            subtitle = "与 MCP 工具描述里的说明是同一份文本（来自内核）",
+            title = "官方说明",
+            subtitle = "miui.focus.param 字段说明，来自内核，与 MCP 工具描述同一份",
         ) {
-            if (docUrl.isNotBlank()) KeyValueRow("文档", docUrl)
+            if (docUrl.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "文档",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MonoText(docUrl)
+                }
+            }
             if (spec.isBlank()) {
                 EmptyHint("内核不可用，读不到官方说明")
             } else {
-                SwitchRow(
-                    headline = "展开全文",
-                    supporting = "共 " + spec.length + " 字",
-                    checked = showSpec,
-                    onCheckedChange = { showSpec = it },
+                Text(
+                    "共 ${spec.length} 字",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ExpandButton(
+                    expanded = showSpec,
+                    onToggle = { showSpec = !showSpec },
+                    expandText = "展开完整说明",
+                    collapseText = "收起完整说明",
                 )
                 if (showSpec) MonoText(spec)
             }
         }
+    }
+}
+
+/** 能力项一行：名称 + 当前值；ok 为 null 表示只报事实，不判好坏。只读能力行不带图标。 */
+@Composable
+private fun CapabilityRow(
+    label: String,
+    value: String,
+    ok: Boolean?,
+    mono: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            ),
+            color = if (ok == false) scheme.error else scheme.onSurface,
+        )
     }
 }

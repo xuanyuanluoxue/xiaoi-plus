@@ -174,7 +174,7 @@ final class UsageHook {
 
         // 官方模型与第三方走的是同一个 LLM 客户端：按「此刻是否启用第三方」分桶。
         String source = HookInstaller.enabled()
-                ? UsageRecord.SRC_LOCAL : UsageRecord.SRC_OFFICIAL;
+                ? UsageRecord.SRC_LOCAL : UsageRecord.SRC_ROUTER;
 
         UsageStore.record(new UsageRecord(
                 source,

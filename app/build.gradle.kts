@@ -27,11 +27,11 @@ android {
         applicationId = "plus.xiaoi.module"
         minSdk = 26
         targetSdk = 34
-        // 1.0.8-20261215 发布版（超级岛 + 内核整理 + 轩图标）。
+        // 1.0.9-20261218 发布版（记录持久化 + 用量可视化 + 日志页增强）。
         // versionCode 必须单调递增：13 / 14 已随 1.0.6 / 1.0.7 发布，15 / 16 是开发期装机号，
-        // 退回会让 `install -r` 直接撞 INSTALL_FAILED_VERSION_DOWNGRADE。
-        versionCode = 17
-        versionName = "1.0.8-20261215"
+        // 17 已随 1.0.8 发布；退回会让 `install -r` 直接撞 INSTALL_FAILED_VERSION_DOWNGRADE。
+        versionCode = 18
+        versionName = "1.0.9-20261218"
     }
 
     buildFeatures {

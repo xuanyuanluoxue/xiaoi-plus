@@ -8,6 +8,7 @@ import java.util.Map;
 
 import plus.xiaoi.module.Json;
 import plus.xiaoi.module.core.Contract;
+import plus.xiaoi.module.core.ToolCatalog;
 import plus.xiaoi.sdk.server.McpTool;
 import plus.xiaoi.sdk.server.ToolRegistry;
 import plus.xiaoi.sdk.server.WriteGate;
@@ -36,6 +37,8 @@ public final class XiaoiToolSet {
     /** 模型连通性测试。不是只读（会消耗一次极小额度），所以只在完整档。 */
     public static final String T_TEST_MODEL = "xiaoai_test_model";
     public static final String T_SWITCH_MODEL = "xiaoai_switch_model";
+    /** 记录管理（状态 / 清空 / 保留策略 / 开关）。完整档，写操作两步确认。 */
+    public static final String T_RECORDS = plus.xiaoi.module.core.ToolCatalog.RECORDS;
     /** 超级岛：探活 / 投递 / 收起。跑在小爱进程里，用小爱自己的岛渠道。 */
     public static final String T_ISLAND = "xiaoai_island";
 
@@ -66,6 +69,7 @@ public final class XiaoiToolSet {
                 new MemoryTool(tools),
                 new TestModelTool(tools),
                 new SwitchModelTool(tools),
+                new RecordsTool(tools),
                 new IslandTool(tools, islandSpec));
     }
 
@@ -154,7 +158,13 @@ public final class XiaoiToolSet {
 
         @Override
         public String description() {
-            return "读取模块运行日志（进程内环形缓冲，最多 300 条）。since 传上次的最大 seq 可增量拉取。";
+            return "读取模块运行日志：默认合并落盘日志（按角色+日期分片，保留 "
+                    + Contract.RECORDS_LOGS_DAYS_DEFAULT + " 天，落盘前已脱敏并截断到 "
+                    + Contract.LOG_MSG_MAX_CHARS + " 字符）与进程内环形缓冲（最多 "
+                    + Contract.LOGS_CAPACITY + " 条）。可用 scope（live=只看内存，saved=只看落盘，"
+                    + "all=合并）、level（I/W/E）、q（关键字，不区分大小写）、days（1-"
+                    + Contract.LOGS_SAVED_DAYS_MAX + "）、before（上一页的 nextBefore 游标）过滤与翻页；"
+                    + "旧参数 since 传上次的最大 seq 可增量拉取（仅旧行为）。";
         }
 
         @Override
@@ -168,7 +178,14 @@ public final class XiaoiToolSet {
             Map<String, Object> props = Json.obj();
             props.put("limit", Schemas.intProp(1, Contract.LOGS_LIMIT_MAX,
                     "条数上限，默认 " + Contract.LOGS_LIMIT_DEFAULT));
-            props.put("since", Schemas.intProp(0, Long.MAX_VALUE, "只返回 seq 比它大的日志，0 表示不限"));
+            props.put("since", Schemas.intProp(0, Long.MAX_VALUE, "只返回 seq 比它大的日志（旧增量语义），0 表示不限"));
+            props.put("scope", Schemas.enumProp("live=内存环，saved=落盘，all=合并（默认）",
+                    ToolCatalog.SCOPE_LIVE, ToolCatalog.SCOPE_SAVED, ToolCatalog.SCOPE_ALL));
+            props.put("level", Schemas.enumProp("日志级别过滤", "I", "W", "E"));
+            props.put("q", Schemas.strProp("关键字过滤（不区分大小写，匹配消息正文）"));
+            props.put("days", Schemas.intProp(1, Contract.LOGS_SAVED_DAYS_MAX,
+                    "查询最近多少天，默认 " + Contract.RECORDS_LOGS_DAYS_DEFAULT));
+            props.put("before", Schemas.strProp("向更早翻页的游标（上一页返回的 nextBefore）"));
             s.put("properties", props);
             return s;
         }
@@ -178,7 +195,17 @@ public final class XiaoiToolSet {
             int limit = (int) Schemas.clamp(Json.optLong(args, "limit", Contract.LOGS_LIMIT_DEFAULT),
                     1, Contract.LOGS_LIMIT_MAX);
             long since = Math.max(0L, Json.optLong(args, "since", 0L));
-            return t.logs(limit, since);
+            String scope = Json.optString(args, "scope", "").trim().toLowerCase(Locale.ROOT);
+            String level = Json.optString(args, "level", "").trim().toUpperCase(Locale.ROOT);
+            String q = Json.optString(args, "q", "");
+            int days = (int) Schemas.clamp(
+                    Json.optLong(args, "days", Contract.RECORDS_LOGS_DAYS_DEFAULT),
+                    1, Contract.LOGS_SAVED_DAYS_MAX);
+            String before = Json.optString(args, "before", "").trim();
+            boolean legacy = scope.length() == 0 && level.length() == 0 && q.length() == 0
+                    && !Json.has(args, "days") && before.length() == 0 && since > 0L;
+            if (legacy) return t.logs(limit, since);
+            return t.logsQuery(limit, level, q, days, before, scope);
         }
     }
 
@@ -272,9 +299,14 @@ public final class XiaoiToolSet {
         @Override
         public String description() {
             return "token 消耗计数：按来源分开给三份数——"
-                    + "local（我们数到的请求/响应 token，含 reasoning 与 cached）、"
+                    + "local（我们数到的第三方请求/响应 token，含 reasoning 与 cached）、"
+                    + "router（走路由/官方模型数到的 token，旧键 official 为同值别名）、"
                     + "upstream（中转站账本，最权威，含官方价）、"
-                    + "officialDelta（官方模型消耗，由账本差值反推，只有总量）。"
+                    + "officialDeltaEstimate（账本增长反推的估算，不是精确账单）。"
+                    + "落盘记录会随返回给出聚合：calls/prompt/completion/reasoning/cached/cost、"
+                    + "bySource、breakdown（按 groupBy=sourceModel/model/day/week/month）、"
+                    + "series（按 bucket=day/week/month 趋势）、detail（明细倒序分页）、"
+                    + "segments（端点/模型切换分段）。range=session（默认，当前段）/today/7d/30d/all。"
                     + "refresh=true 会先去拉一次上游账本（较慢，需要端点可达）。";
         }
 
@@ -290,17 +322,43 @@ public final class XiaoiToolSet {
             props.put("refresh", Schemas.boolProp(
                     "是否先拉一次上游账本（GET /v1/usage）；默认 false 用缓存"));
             props.put("limit", Schemas.intProp(0, Contract.LOGS_LIMIT_MAX,
-                    "最近多少条明细，0 = 只要汇总"));
+                    "明细条数上限，0 = 只要汇总"));
+            props.put("range", Schemas.enumProp("时间范围：session=当前 segment（默认）/today/7d/30d/all",
+                    ToolCatalog.RANGE_SESSION, ToolCatalog.RANGE_TODAY, ToolCatalog.RANGE_7D,
+                    ToolCatalog.RANGE_30D, ToolCatalog.RANGE_ALL));
+            props.put("from", Schemas.intProp(0, Long.MAX_VALUE, "起始毫秒时间戳（覆盖 range）"));
+            props.put("to", Schemas.intProp(0, Long.MAX_VALUE, "结束毫秒时间戳（不含）"));
+            props.put("groupBy", Schemas.enumProp("分组维度",
+                    "sourceModel", "source", "model", "day", "week", "month"));
+            props.put("bucket", Schemas.enumProp("趋势分桶粒度", "day", "week", "month"));
+            props.put("seg", Schemas.strProp("segment：current=当前段（默认），all=全部，或数字 id"));
+            props.put("cursor", Schemas.strProp("明细翻页游标（上一页返回的 nextCursor）"));
             s.put("properties", props);
             return s;
         }
 
         @Override
         public Map<String, Object> call(Context ctx, Map<String, Object> args) {
-            boolean refresh = Json.optBoolean(args, "refresh", false);
-            int limit = (int) Schemas.clamp(Json.optLong(args, "limit", 0L),
-                    0, Contract.LOGS_LIMIT_MAX);
-            return t.usage(refresh, limit);
+            Map<String, Object> req = Json.obj();
+            req.put("refresh", Boolean.valueOf(Json.optBoolean(args, "refresh", false)));
+            req.put("limit", Long.valueOf(Schemas.clamp(Json.optLong(args, "limit", 0L),
+                    0, Contract.LOGS_LIMIT_MAX)));
+            String range = Json.optString(args, "range", ToolCatalog.RANGE_SESSION).trim().toLowerCase(Locale.ROOT);
+            if (range.length() == 0) range = ToolCatalog.RANGE_SESSION;
+            req.put("range", range);
+            long from = Json.optLong(args, "from", 0L);
+            long to = Json.optLong(args, "to", 0L);
+            if (from > 0L) req.put("from", Long.valueOf(from));
+            if (to > 0L) req.put("to", Long.valueOf(to));
+            String groupBy = Json.optString(args, "groupBy", "").trim();
+            if (groupBy.length() > 0) req.put("groupBy", groupBy);
+            String bucket = Json.optString(args, "bucket", "").trim();
+            if (bucket.length() > 0) req.put("bucket", bucket);
+            String seg = Json.optString(args, "seg", "").trim();
+            if (seg.length() > 0) req.put("seg", seg);
+            String cursor = Json.optString(args, "cursor", "").trim();
+            if (cursor.length() > 0) req.put("cursor", cursor);
+            return t.usageQuery(req);
         }
     }
     // ------------------------------------------------------------- 记忆（两步确认）
@@ -648,6 +706,158 @@ public final class XiaoiToolSet {
             for (ConfigWrite.Op op : ops) {
                 if (sb.length() > 0) sb.append(';');
                 sb.append(op.fingerprint());
+            }
+            return sb.toString();
+        }
+    }
+
+    // ------------------------------------------------------------- 记录管理（两步确认）
+
+    private static final class RecordsTool implements McpTool {
+        private final XiaoiTools t;
+
+        RecordsTool(XiaoiTools t) {
+            this.t = t;
+        }
+
+        @Override
+        public String name() {
+            return T_RECORDS;
+        }
+
+        @Override
+        public String description() {
+            return "管理记录落盘（日志/用量/上游快照/统计）：op=status 看状态与保留策略（只读，不确认）；"
+                    + "op=clearLogs 清空已落盘日志；op=clearUsage 清空用量记录（before 毫秒时间戳可只清更早的）；"
+                    + "op=setRetention 调整保留策略（logsDays/logsMaxBytes/usageDays/usageMaxRows/"
+                    + "dailyDays/upstreamDays/upstreamRows/statsDays）；"
+                    + "op=setEnabled 开关四类记录（logs/usage/upstream/stats）。"
+                    + "清空与改策略/开关需要两步确认：先不带 confirmToken 调用拿令牌，再带令牌执行。"
+                    + "不会记录对话/提示词/响应正文，日志与用量已脱敏。";
+        }
+
+        @Override
+        public boolean readonly() {
+            return false;
+        }
+
+        @Override
+        public Map<String, Object> inputSchema() {
+            Map<String, Object> s = Schemas.empty();
+            Map<String, Object> props = Json.obj();
+            props.put(ToolCatalog.ARG_OP, Schemas.enumProp(
+                    "status=状态（只读）/ clearLogs=清日志 / clearUsage=清用量 / setRetention=改保留 / setEnabled=开关",
+                    ToolCatalog.OP_STATUS, ToolCatalog.OP_CLEAR_LOGS, ToolCatalog.OP_CLEAR_USAGE,
+                    ToolCatalog.OP_SET_RETENTION, ToolCatalog.OP_SET_ENABLED));
+            props.put(ToolCatalog.ARG_BEFORE, Schemas.intProp(0, Long.MAX_VALUE,
+                    "clearUsage 时只清 t < before 的记录（毫秒）；0 或省略 = 全清"));
+            props.put(ToolCatalog.ARG_LOGS_DAYS, Schemas.intProp(1, Contract.LOGS_SAVED_DAYS_MAX, "日志保留天数"));
+            props.put(ToolCatalog.ARG_LOGS_MAX_BYTES, Schemas.intProp(1024, Long.MAX_VALUE, "日志总字节上限"));
+            props.put(ToolCatalog.ARG_USAGE_DAYS, Schemas.intProp(1, Contract.RECORDS_USAGE_DAYS_MAX, "用量明细保留天数"));
+            props.put(ToolCatalog.ARG_USAGE_MAX_ROWS, Schemas.intProp(1, Long.MAX_VALUE, "用量明细总行数上限"));
+            props.put(ToolCatalog.ARG_DAILY_DAYS, Schemas.intProp(1, 3660, "日汇总保留天数"));
+            props.put(ToolCatalog.ARG_UPSTREAM_DAYS, Schemas.intProp(1, 3660, "上游快照保留天数"));
+            props.put(ToolCatalog.ARG_UPSTREAM_ROWS, Schemas.intProp(1, Long.MAX_VALUE, "上游快照总行数上限"));
+            props.put(ToolCatalog.ARG_STATS_DAYS_KEEP, Schemas.intProp(1, 3660, "统计记录保留天数"));
+            props.put(ToolCatalog.ARG_LOGS_ENABLED, Schemas.boolProp("是否落盘运行日志"));
+            props.put(ToolCatalog.ARG_USAGE_ENABLED, Schemas.boolProp("是否落盘用量明细"));
+            props.put(ToolCatalog.ARG_UPSTREAM_ENABLED, Schemas.boolProp("是否落盘上游快照"));
+            props.put(ToolCatalog.ARG_STATS_ENABLED, Schemas.boolProp("是否落盘工具调用统计"));
+            props.put(ToolCatalog.ARG_CONFIRM, Schemas.strProp("写操作的确认令牌（第一次调用返回，第二次带回）"));
+            s.put("properties", props);
+            return s;
+        }
+
+        @Override
+        public Map<String, Object> call(Context ctx, Map<String, Object> args) {
+            String rawOp = Json.optString(args, ToolCatalog.ARG_OP, ToolCatalog.OP_STATUS).trim();
+            String op = canonicalOp(rawOp);
+            if (op == null) {
+                throw new McpTool.ParamException(
+                        "op 只能是 status / clearLogs / clearUsage / setRetention / setEnabled");
+            }
+            Map<String, Object> sub = subset(op, args);
+            if (ToolCatalog.OP_STATUS.equals(op)) {
+                return t.records(op, sub);
+            }
+            if (ToolCatalog.OP_SET_RETENTION.equals(op) && sub.isEmpty()) {
+                throw new McpTool.ParamException("setRetention 至少提供一个保留参数");
+            }
+            if (ToolCatalog.OP_SET_ENABLED.equals(op) && sub.isEmpty()) {
+                throw new McpTool.ParamException("setEnabled 至少提供一个开关（logs/usage/upstream/stats）");
+            }
+
+            String action = "records." + op;
+            String payload = op + "|" + fingerprint(sub);
+            long now = System.currentTimeMillis();
+            String given = Json.optString(args, ToolCatalog.ARG_CONFIRM, "");
+            if (given.length() == 0) {
+                Map<String, Object> preview = Json.obj();
+                preview.put("op", op);
+                preview.put("args", sub);
+                preview.put("note", "确认后将删除或调整记录；令牌 60 秒内有效且绑定本次参数");
+                return ctx.confirm(ctx.gate.issue(action, payload, now), preview);
+            }
+            if (ctx.gate.redeem(given, action, payload, now) == null) {
+                throw new McpTool.ParamException(
+                        "确认令牌无效、已过期或参数已改变；请重新调用获取新令牌");
+            }
+            Map<String, Object> data = t.records(op, sub);
+            boolean ok = !Boolean.FALSE.equals(data.get("ok"));
+            ctx.gate.audit(action, ok ? "executed" : "failed", op + " " + fingerprint(sub));
+            return data;
+        }
+
+        private static String canonicalOp(String raw) {
+            String o = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+            if (o.length() == 0 || "status".equals(o)) return ToolCatalog.OP_STATUS;
+            if ("clearlogs".equals(o)) return ToolCatalog.OP_CLEAR_LOGS;
+            if ("clearusage".equals(o)) return ToolCatalog.OP_CLEAR_USAGE;
+            if ("setretention".equals(o)) return ToolCatalog.OP_SET_RETENTION;
+            if ("setenabled".equals(o)) return ToolCatalog.OP_SET_ENABLED;
+            return null;
+        }
+
+        /** 只挑当前 op 关心的参数，避免 confirmToken 等混进确认指纹。 */
+        private static Map<String, Object> subset(String op, Map<String, Object> args) {
+            Map<String, Object> sub = Json.obj();
+            if (ToolCatalog.OP_STATUS.equals(op)) return sub;
+            if (ToolCatalog.OP_CLEAR_USAGE.equals(op)) {
+                long before = Json.optLong(args, ToolCatalog.ARG_BEFORE, 0L);
+                if (before > 0L) sub.put(ToolCatalog.ARG_BEFORE, Long.valueOf(before));
+                return sub;
+            }
+            if (ToolCatalog.OP_SET_RETENTION.equals(op)) {
+                String[] nums = {ToolCatalog.ARG_LOGS_DAYS, ToolCatalog.ARG_LOGS_MAX_BYTES,
+                        ToolCatalog.ARG_USAGE_DAYS, ToolCatalog.ARG_USAGE_MAX_ROWS,
+                        ToolCatalog.ARG_DAILY_DAYS, ToolCatalog.ARG_UPSTREAM_DAYS,
+                        ToolCatalog.ARG_UPSTREAM_ROWS, ToolCatalog.ARG_STATS_DAYS_KEEP};
+                for (String k : nums) {
+                    if (Json.has(args, k)) {
+                        long v = Json.optLong(args, k, 0L);
+                        if (v > 0L) sub.put(k, Long.valueOf(v));
+                    }
+                }
+                return sub;
+            }
+            if (ToolCatalog.OP_SET_ENABLED.equals(op)) {
+                String[] flags = {ToolCatalog.ARG_LOGS_ENABLED, ToolCatalog.ARG_USAGE_ENABLED,
+                        ToolCatalog.ARG_UPSTREAM_ENABLED, ToolCatalog.ARG_STATS_ENABLED};
+                for (String k : flags) {
+                    if (Json.has(args, k)) {
+                        sub.put(k, Boolean.valueOf(Json.optBoolean(args, k, false)));
+                    }
+                }
+                return sub;
+            }
+            return sub;
+        }
+
+        private static String fingerprint(Map<String, Object> sub) {
+            StringBuilder sb = new StringBuilder();
+            for (String k : new java.util.TreeMap<String, Object>(sub).keySet()) {
+                if (sb.length() > 0) sb.append(';');
+                sb.append(k).append('=').append(sub.get(k));
             }
             return sb.toString();
         }

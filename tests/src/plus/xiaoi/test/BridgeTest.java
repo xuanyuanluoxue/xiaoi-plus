@@ -245,8 +245,8 @@ public final class BridgeTest {
         McpBridge ro = withGate(fake, gate);
 
         T.eq("只读档工具数", 6, ro.toolCount(ToolProfile.READONLY_PROFILE));
-        // 6 只读 + 记忆 / 模型测试 / 写配置 / 超级岛
-        T.eq("完整档工具数", 10, full.toolCount(ToolProfile.FULL_PROFILE));
+        // 6 只读 + 记忆 / 模型测试 / 写配置 / 记录管理 / 超级岛
+        T.eq("完整档工具数", 11, full.toolCount(ToolProfile.FULL_PROFILE));
 
         Map<?, ?> list = (Map<?, ?>) Json.read(full.handle(
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}",

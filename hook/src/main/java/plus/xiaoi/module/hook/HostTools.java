@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0 */
 package plus.xiaoi.module.hook;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 
 import io.github.libxposed.api.XposedModule;
 import plus.xiaoi.module.Json;
@@ -129,6 +131,95 @@ final class HostTools implements plus.xiaoi.module.hook.bridge.XiaoiTools {
         return UsageStore.snapshot(c.baseUrl, c.apiKey, refresh, limit);
     }
 
+    /**
+     * 记录版用量查询：旧字段（local/router/upstream/entries）原样保留，再叠上
+     * 内核聚合（bySource / breakdown / series）、明细分页与保留策略。
+     */
+    @Override
+    public Map<String, Object> usageQuery(Map<String, Object> args) {
+        TargetConfig c = live();
+        long now = System.currentTimeMillis();
+        long tz = TimeZone.getDefault().getOffset(now) / 60000L;
+        boolean refresh = boolArg(args, "refresh", false);
+        int limit = (int) Math.max(0L, Math.min(Contract.LOGS_LIMIT_MAX, longArg(args, "limit", 0L)));
+        Map<String, Object> m = new LinkedHashMap<String, Object>(
+                UsageStore.snapshot(c.baseUrl, c.apiKey, refresh, limit));
+
+        String range = strArg(args, "range", "session");
+        long from = longArg(args, "from", 0L);
+        long to = longArg(args, "to", 0L);
+        if (from <= 0L) {
+            if ("today".equals(range)) {
+                long local = now + tz * 60000L;
+                from = local - Math.floorMod(local, 86400000L) - tz * 60000L;
+            } else if ("7d".equals(range)) {
+                from = now - 7L * 86400000L;
+            } else if ("30d".equals(range)) {
+                from = now - 30L * 86400000L;
+            }
+        }
+
+        String seg = strArg(args, "seg", "");
+        if (seg.length() == 0 && "session".equals(range)) seg = "current";
+        Long segVal = null;
+        if ("all".equals(seg)) {
+            segVal = null;
+        } else if ("current".equals(seg) || seg.length() == 0) {
+            segVal = Long.valueOf(RecordGlue.currentSegId());
+        } else {
+            try {
+                segVal = Long.valueOf(Long.parseLong(seg));
+            } catch (Throwable ignored) {
+                segVal = null;
+            }
+        }
+
+        Map<String, Object> opts = Json.obj();
+        opts.put("from", Long.valueOf(from));
+        opts.put("to", Long.valueOf(to));
+        opts.put("tz", Long.valueOf(tz));
+        opts.put("bucket", strArg(args, "bucket", "day"));
+        opts.put("groupBy", strArg(args, "groupBy", "sourceModel"));
+        if (segVal != null) opts.put("seg", segVal);
+        Map<String, Object> agg = readMap(RecordGlue.usageAggregate(Json.write(opts)));
+        if (agg != null) {
+            m.putAll(agg);
+        } else {
+            m.put("calls", Long.valueOf(0L));
+            m.put("prompt", Long.valueOf(0L));
+            m.put("completion", Long.valueOf(0L));
+            m.put("reasoning", Long.valueOf(0L));
+            m.put("cached", Long.valueOf(0L));
+            m.put("cost", Double.valueOf(0d));
+            m.put("bySource", Json.arr());
+            m.put("breakdown", Json.arr());
+            m.put("series", Json.arr());
+        }
+
+        Map<String, Object> detail = Json.obj();
+        if (limit > 0) {
+            Map<String, Object> dopts = Json.obj();
+            dopts.put("from", Long.valueOf(from));
+            dopts.put("to", Long.valueOf(to));
+            dopts.put("limit", Long.valueOf(limit));
+            String cursor = strArg(args, "cursor", "");
+            if (cursor.length() > 0) dopts.put("cursor", cursor);
+            if (segVal != null) dopts.put("seg", segVal);
+            Map<String, Object> d = readMap(RecordGlue.usageDetail(Json.write(dopts)));
+            if (d != null) detail.putAll(d);
+        }
+        if (!detail.containsKey("entries")) detail.put("entries", Json.arr());
+        if (!detail.containsKey("hasMore")) detail.put("hasMore", Boolean.FALSE);
+        if (!detail.containsKey("nextCursor")) detail.put("nextCursor", "");
+
+        m.put("range", range);
+        m.put("schema", Long.valueOf(Contract.RECORD_SCHEMA));
+        m.put("retention", RecordGlue.retention());
+        m.put("detail", detail);
+        m.put("nextCursor", detail.get("nextCursor"));
+        return m;
+    }
+
     @Override
     public Map<String, Object> config(boolean full) {
         TargetConfig c = live();
@@ -186,6 +277,61 @@ final class HostTools implements plus.xiaoi.module.hook.bridge.XiaoiTools {
         m.put("lastSeq", maxSeq);
         m.put("capacity", BridgeLog.ring().capacity());
         return m;
+    }
+
+    /** 记录版日志：落盘（+ 可选内存环）→ 内核过滤/分页。 */
+    @Override
+    public Map<String, Object> logsQuery(int limit, String level, String q, int days,
+                                         String before, String scope) {
+        String sc = scope == null ? "" : scope.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("live".equals(sc)) {
+            Map<String, Object> m = logs(limit, 0L);
+            m.put("redacted", Boolean.TRUE);
+            return m;
+        }
+        boolean includeLive = !"saved".equals(sc);
+        return RecordGlue.queryLogs(limit, level, q, days, before, includeLive);
+    }
+
+    @Override
+    public Map<String, Object> records(String op, Map<String, Object> args) {
+        return RecordGlue.records(op, args);
+    }
+
+    private static Map<String, Object> readMap(String json) {
+        if (json == null || json.length() == 0) return null;
+        try {
+            Object parsed = Json.read(json);
+            if (parsed instanceof Map) {
+                Map<String, Object> out = new LinkedHashMap<String, Object>();
+                for (Map.Entry<?, ?> e : ((Map<?, ?>) parsed).entrySet()) {
+                    out.put(String.valueOf(e.getKey()), e.getValue());
+                }
+                return out;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean boolArg(Map<String, Object> args, String key, boolean fallback) {
+        if (args == null) return fallback;
+        Object v = args.get(key);
+        return v instanceof Boolean ? ((Boolean) v).booleanValue() : fallback;
+    }
+
+    private static long longArg(Map<String, Object> args, String key, long fallback) {
+        if (args == null) return fallback;
+        Object v = args.get(key);
+        return v instanceof Number ? ((Number) v).longValue() : fallback;
+    }
+
+    private static String strArg(Map<String, Object> args, String key, String fallback) {
+        if (args == null) return fallback;
+        Object v = args.get(key);
+        if (v == null) return fallback;
+        String s = String.valueOf(v).trim();
+        return s.length() == 0 ? fallback : s;
     }
 
     @Override

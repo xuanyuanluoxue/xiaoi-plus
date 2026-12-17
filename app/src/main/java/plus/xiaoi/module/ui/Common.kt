@@ -2,7 +2,6 @@
 package plus.xiaoi.module.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,19 +11,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,11 +33,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * 界面通用积木，严格按 Material 3 的形态走：
+ * 界面通用积木，严格按 Material 3 / md3e 规范走：
  *
- * - 分组卡用 `extraLarge`（28dp）、内边距 20dp；卡片之间 12dp
- * - 列表行用官方 `SegmentedListItem`（`segmentedShapes` + `SegmentedGap`），
- *   不再手写圆角；底色仍用 `surfaceContainer` 以便和页面分开
+ * - 分组卡用 `shapes.medium`（12dp）+ `surfaceContainerHighest` + 16dp 内边距；页内模块间距 8dp
+ * - 列表行按官方分段形状排（`ListItemDefaults.segmentedShapes` + `SegmentedGap`），
+ *   不手写圆角；底色仍用 `surfaceContainer` 以便和页面分开。
+ *   `SegmentedRow` 自排 Row 而不是官方 `SegmentedListItem`：官方组件在说明折两行时
+ *   会把左侧图标钉在标题行不居中——这是有记录的偏离；日志页仍用官方 `SegmentedListItem`
+ * - 行标题 `titleMedium`(16) + Medium，说明 `bodyMedium`(14) + `onSurfaceVariant`
  * - 信息行是「标题 + 值」上下排，不是左标签右数值的表格
  * - 提示用带图标的圆角横幅（tonal 底），不用纯文本
  * - 空态是「大圆 + 图标 + 标题 + 说明」，整块居中
@@ -299,19 +298,11 @@ fun RowGroup(content: @Composable () -> Unit) {
 }
 
 /**
- * 行底色仍用 `surfaceContainer`（官方默认是 `surface`，会和页面糊成一片，
- * 2dp 缝隙就看不出来了）。颜色以外的几何全部走官方。
+ * 所有行卡片的统一外壳：形状仍取官方 `ListItemDefaults.segmentedShapes`，
+ * 内部自己排 Row —— 官方 `SegmentedListItem` 在说明文字折成两行时会把图标钉在标题行，
+ * 看起来偏高、不居中；这里用 `verticalAlignment = CenterVertically` 让图标始终与整行居中对齐。
+ * 底色仍用 `surfaceContainer`（官方默认 `surface` 会和页面糊成一片，2dp 缝隙看不出来）。
  */
-@Composable
-internal fun rowColors(): ListItemColors = ListItemDefaults.segmentedColors(
-    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    supportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    leadingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    trailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-)
-
-/** 所有行卡片的统一外壳。 */
 @Composable
 internal fun SegmentedRow(
     index: Int,
@@ -323,47 +314,69 @@ internal fun SegmentedRow(
     headline: @Composable () -> Unit,
     supporting: (@Composable () -> Unit)? = null,
 ) {
-    val shapes = ListItemDefaults.segmentedShapes(index = index, count = count)
-    val colors = rowColors()
+    val shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape
+    val scheme = MaterialTheme.colorScheme
+    val row: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // 图标自身按 24dp 画框（RowIcon）；这里不再固定 24dp，否则贡献者头像等大 leading 会被压小。
+            leading?.let {
+                Box(contentAlignment = Alignment.Center) { it() }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                headline()
+                supporting?.invoke()
+            }
+            trailing?.let {
+                Box(contentAlignment = Alignment.Center) { it() }
+            }
+        }
+    }
     if (onClick != null) {
-        SegmentedListItem(
+        Surface(
             onClick = onClick,
-            shapes = shapes,
-            modifier = modifier,
-            leadingContent = leading,
-            trailingContent = trailing,
-            supportingContent = supporting,
-            colors = colors,
-            content = headline,
-        )
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = scheme.surfaceContainer,
+            contentColor = scheme.onSurface,
+        ) { row() }
     } else {
-        SegmentedListItem(
-            shapes = shapes,
-            modifier = modifier,
-            leadingContent = leading,
-            trailingContent = trailing,
-            supportingContent = supporting,
-            colors = colors,
-            content = headline,
-        )
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            color = scheme.surfaceContainer,
+            contentColor = scheme.onSurface,
+        ) { row() }
     }
 }
 
 @Composable
 private fun RowIcon(icon: ImageVector) {
-    // 官方 expressive list 的 leading icon 是 20dp（经典列表才是 24dp）
+    // 统一 24dp 画框：Tabler 图标内容约占 16–18 单位，视觉高度与相邻图标一致
     Icon(
         icon,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(20.dp),
+        modifier = Modifier.size(24.dp),
     )
 }
 
 @Composable
 private fun RowTitle(text: String) {
-    // 官方 ItemLabelTextFont = bodyLarge；不要再用手动加粗来造层级
-    Text(text, style = MaterialTheme.typography.bodyLarge)
+    // 行标题按项目 md3e 规范：titleMedium(16) + Medium（官方 bodyLarge 字重偏轻）
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Medium,
+    )
 }
 
 /**
@@ -396,7 +409,24 @@ fun SectionLabel(text: String) {
     )
 }
 
-/** 信息行：标题在上、值在下（长值要能换行，所以不做左右分栏）。 */
+/** 统一的展开/收起按钮：所有折叠区都用它，不再用 SwitchRow 充当展开开关。 */
+@Composable
+fun ExpandButton(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    expandText: String,
+    collapseText: String,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(
+        onClick = onToggle,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Text(if (expanded) collapseText else expandText)
+    }
+}
+
+/** 信息行：标题在上、值在下（长值要能换行，所以不做左右分栏）。只读信息行不带图标。 */
 @Composable
 fun InfoCard(index: Int, count: Int, title: String, value: String) {
     SegmentedRow(
@@ -413,7 +443,7 @@ fun InfoCard(index: Int, count: Int, title: String, value: String) {
 fun EntryCard(
     index: Int,
     count: Int,
-    icon: ImageVector?,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -422,13 +452,13 @@ fun EntryCard(
         index = index,
         count = count,
         onClick = onClick,
-        leading = if (icon != null) { { RowIcon(icon) } } else null,
+        leading = { RowIcon(icon) },
         trailing = {
             Icon(
-                Icons.Filled.KeyboardArrowRight,
+                XiaoiIcons.ChevronRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(24.dp),
             )
         },
         headline = { RowTitle(title) },
@@ -449,7 +479,7 @@ fun EntryCard(
 fun SwitchEntryCard(
     index: Int,
     count: Int,
-    icon: ImageVector?,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -460,7 +490,7 @@ fun SwitchEntryCard(
         index = index,
         count = count,
         onClick = onOpen,
-        leading = if (icon != null) { { RowIcon(icon) } } else null,
+        leading = { RowIcon(icon) },
         trailing = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -468,11 +498,11 @@ fun SwitchEntryCard(
             ) {
                 Switch(checked = checked, onCheckedChange = onCheckedChange)
                 Icon(
-                    Icons.Filled.KeyboardArrowRight,
+                    XiaoiIcons.ChevronRight,
                     // 整行已经带「可点击」语义，箭头只是视觉提示，不重复朗读
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
         },
@@ -493,7 +523,6 @@ fun SwitchEntryCard(
 fun ToggleCard(
     index: Int,
     count: Int,
-    icon: ImageVector?,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -504,7 +533,6 @@ fun ToggleCard(
         index = index,
         count = count,
         onClick = if (enabled) { { onCheckedChange(!checked) } } else null,
-        leading = if (icon != null) { { RowIcon(icon) } } else null,
         trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
         headline = { RowTitle(title) },
         supporting = { RowSupporting(subtitle, maxLines = 1) },

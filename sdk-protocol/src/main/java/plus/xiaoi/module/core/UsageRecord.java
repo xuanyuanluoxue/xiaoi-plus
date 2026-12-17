@@ -29,6 +29,10 @@ public final class UsageRecord {
     /** 消耗来源。 */
     public static final String SRC_LOCAL = "local";
     public static final String SRC_UPSTREAM = "upstream";
+    /** 路由层用量（旧名 official 保留为兼容别名）。 */
+    public static final String SRC_ROUTER = "router";
+    /** @deprecated 旧名，读写都归一到 {@link #SRC_ROUTER}；旧客户端仍可读 official 键。 */
+    @Deprecated
     public static final String SRC_OFFICIAL = "official";
 
     /** 统计的是哪一类 token。{@code reasoning} 是 deepseek 这类思考模型的额外消耗。 */
@@ -73,7 +77,7 @@ public final class UsageRecord {
 
     private static String src(String s) {
         if (SRC_UPSTREAM.equals(s)) return SRC_UPSTREAM;
-        if (SRC_OFFICIAL.equals(s)) return SRC_OFFICIAL;
+        if (SRC_ROUTER.equals(s) || SRC_OFFICIAL.equals(s)) return SRC_ROUTER;
         return SRC_LOCAL;
     }
 

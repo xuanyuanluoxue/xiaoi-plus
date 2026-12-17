@@ -32,7 +32,7 @@ object Exporter {
         if (!snap.reachable) {
             return Doc(
                 "", "",
-                if (token.isBlank()) "先在「增强 → MCP」生成令牌" else "MCP 不可达：${snap.error}",
+                if (token.isBlank()) "先在「配置 → MCP」生成令牌" else "MCP 不可达：${snap.error}",
             )
         }
 
@@ -51,6 +51,7 @@ object Exporter {
         tools(sb, token)
         memory(sb, token, "MEMORY", "记忆（MEMORY.md）")
         memory(sb, token, "OUTLINE", "记忆摘要（outline.md）")
+        records(sb, token)
 
         return Doc("xiaoi-plus-export-$stamp.md", sb.toString(), "")
     }
@@ -161,6 +162,138 @@ object Exporter {
             sb.line()
         }
     }
+
+    /**
+     * 用量与运行日志（0.6.0 起）。
+     *
+     * <p>只导出聚合数字、模型名、host 与已脱敏的诊断日志；**不包含**对话/提示词/响应正文，
+     * 也不会出现 API Key 明文（日志在落盘前已由内核统一脱敏）。</p>
+     */
+    private suspend fun records(sb: StringBuilder, token: String) {
+        sb.line("## 6. 用量与记录")
+        sb.line()
+
+        val data = BridgeRepo.usageQuery(
+            token = token,
+            refresh = false,
+            range = "30d",
+            groupBy = "model",
+            bucket = "day",
+            seg = "all",
+            limit = 0,
+        )
+        if (data == null) {
+            sb.line("> 用量记录读取失败（MCP 不可达或未开启记录）")
+            sb.line()
+        } else {
+            val calls = num(data["calls"])
+            val prompt = num(data["prompt"])
+            val completion = num(data["completion"])
+            val reasoning = num(data["reasoning"])
+            val cached = num(data["cached"])
+            val cost = (data["cost"] as? Number)?.toDouble() ?: 0.0
+            sb.line("### 近 30 天用量汇总")
+            sb.line()
+            sb.line("- 调用：${calls} 次")
+            sb.line("- 输入：${prompt} tokens · 输出：${completion} tokens" +
+                (if (reasoning > 0) " · 思考：${reasoning} tokens" else "") +
+                (if (cached > 0) " · 缓存命中：${cached} tokens" else ""))
+            if (cost > 0) sb.line("- 记录到的费用：${String.format(Locale.ROOT, "%.4f", cost)} 元")
+            val persisted = data["persisted"] as? Map<*, *>
+            sb.line(
+                "- 落盘：" + when {
+                    persisted?.get("enabled") == true -> "已启用（${persisted["files"] ?: 0} 个文件、" +
+                        "${persisted["rows"] ?: 0} 行、" +
+                        "${(persisted["bytes"] as? Number)?.toLong() ?: 0L} 字节）"
+                    (persisted?.get("reason") as? String).orEmpty().isNotEmpty() ->
+                        "仅内存（${persisted?.get("reason")}）"
+                    else -> "仅内存"
+                },
+            )
+            sb.line()
+
+            val breakdown = (data["breakdown"] as? List<*>)?.mapNotNull { it as? Map<*, *> }
+                ?: emptyList()
+            if (breakdown.isNotEmpty()) {
+                sb.line("### 按模型")
+                sb.line()
+                sb.line("| 模型 | 调用 | 输入 | 输出 | 思考 | 缓存 | 费用 |")
+                sb.line("|---|---|---|---|---|---|---|")
+                breakdown.take(15).forEach { row ->
+                    val model = (row["model"] as? String).orEmpty().ifEmpty { "(未知)" }
+                    sb.line(
+                        "| ${model.replace("|", "/")} | ${num(row["calls"])} | ${num(row["prompt"])} | " +
+                            "${num(row["completion"])} | ${num(row["reasoning"])} | ${num(row["cached"])} | " +
+                            "${String.format(Locale.ROOT, "%.4f", (row["cost"] as? Number)?.toDouble() ?: 0.0)} |",
+                    )
+                }
+                sb.line()
+            }
+
+            val bySource = (data["bySource"] as? List<*>)?.mapNotNull { it as? Map<*, *> }
+                ?: emptyList()
+            if (bySource.isNotEmpty()) {
+                sb.line("### 按来源")
+                sb.line()
+                bySource.forEach { row ->
+                    val src = (row["source"] as? String).orEmpty()
+                    val label = when (src) {
+                        "local" -> "本地（第三方模型）"
+                        "router", "official" -> "路由 / 官方模型"
+                        "upstream" -> "上游账本"
+                        else -> src
+                    }
+                    val toks = num(row["prompt"]) + num(row["completion"]) + num(row["reasoning"])
+                    sb.line("- $label：${num(row["calls"])} 次 · $toks tokens")
+                }
+                sb.line()
+            }
+
+            val segs = (data["segments"] as? List<*>)?.mapNotNull { it as? Map<*, *> }
+                ?: emptyList()
+            if (segs.isNotEmpty()) {
+                sb.line("### 用量分段")
+                sb.line()
+                segs.takeLast(10).forEach { seg ->
+                    val host = (seg["host"] as? String).orEmpty()
+                    val model = (seg["model"] as? String).orEmpty()
+                    val reason = (seg["reason"] as? String).orEmpty()
+                    sb.line("- #${seg["id"] ?: "?"} · ${reason.ifEmpty { "-" }} · " +
+                        "${model.ifEmpty { "-" }} · ${host.ifEmpty { "-" }}")
+                }
+                sb.line()
+            }
+        }
+
+        // 运行日志（落盘，脱敏后）：最多 40 条，从新到旧
+        val logs = BridgeRepo.logsPage(
+            token = token,
+            scope = "saved",
+            days = 7,
+            limit = 40,
+        )
+        sb.line("### 最近运行日志（已脱敏，最多 40 条）")
+        sb.line()
+        if (logs.error.isNotEmpty()) {
+            sb.line("> 日志读取失败：${logs.error}")
+            sb.line()
+        } else if (logs.entries.isEmpty()) {
+            sb.line("> 没有落盘日志（可能未开启落盘或刚启动）")
+            sb.line()
+        } else {
+            sb.line("```text")
+            logs.entries.reversed().forEach { e ->
+                val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.ROOT)
+                    .format(java.util.Date(e.t))
+                val role = if (e.role.isNotEmpty() && e.role != "main") " ${e.role}" else ""
+                sb.line("$stamp$role ${e.level} #${e.seq} ${e.msg.replace("\n", " ")}")
+            }
+            sb.line("```")
+            sb.line()
+        }
+    }
+
+    private fun num(v: Any?): Long = (v as? Number)?.toLong() ?: 0L
 
     // ------------------------------------------------------------- 小工具
 

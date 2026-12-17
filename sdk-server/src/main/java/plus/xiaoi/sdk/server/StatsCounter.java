@@ -30,8 +30,35 @@ public final class StatsCounter {
     private long firstCallMs;
     private long lastCallMs;
 
-    /** 记一次调用。 */
-    public synchronized void record(String tool, long nowMs) {
+    /** 调用监听器：宿主用它把调用记录落盘（sdk-server 不碰文件 I/O）。 */
+    public interface Listener {
+        void onCall(String tool, long at);
+    }
+
+    private volatile Listener listener;
+
+    public void setListener(Listener listener) {
+        this.listener = listener;
+    }
+
+    /** 记一次调用（并通知监听器）。 */
+    public void record(String tool, long nowMs) {
+        add(tool, nowMs);
+        Listener l = listener;
+        if (l != null) {
+            try {
+                l.onCall(tool, nowMs);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 仅记入内存（启动时从持久记录回灌用，不再触发监听器）。 */
+    public synchronized void importCall(String tool, long nowMs) {
+        add(tool, nowMs);
+    }
+
+    private synchronized void add(String tool, long nowMs) {
         String day = day(nowMs);
         Map<String, Integer> bucket = byDay.get(day);
         if (bucket == null) {

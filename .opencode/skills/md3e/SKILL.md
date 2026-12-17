@@ -35,9 +35,10 @@ description: Google Material 3 Expressive（M3E）规范速查与本项目落地
 7. **一页一个主操作**；危险操作用 `error` 语义色，永不做成最显眼的按钮。
 8. **实验性 API 必须 `@OptIn`**：`LoadingIndicator`、`ContainedLoadingIndicator`、`MaterialShapes`
    在 1.5.0 **仍是** `@ExperimentalMaterial3ExpressiveApi`；其余 Expressive 组件已 stable。
-9. **图标只用 Google Material Symbols**：统一从 `XiaoiIcons`（`app/…/ui/Icons.kt`）取，
-   路径数据抄自 `google/material-design-icons`（Apache-2.0）。不引第三方图标库，
-   **不引 `material-icons-extended`**（Google 已声明停止维护，本项目不开 R8，会让 APK 涨几十 MB）。
+9. **图标全系统一用 Tabler Icons（Outline，MIT）**：统一从 `XiaoiIcons`（`app/…/ui/Icons.kt`）取，
+   路径数据抄自 `@tabler/icons` 的 `icons/outline/<name>.svg`（24×24 纯描边，线宽 2、圆头圆角）。
+   底栏、顶栏、返回箭头、行尾箭头也用 `XiaoiIcons`，不再用 `Icons.Filled.*`；
+   **不引 `material-icons-extended`**，也不引运行时图标库依赖（本项目不开 R8，会让 APK 变大）。
 10. **带开关的行，说明必须一行**：官方 `SegmentedListItem` 把 trailing 对齐到标题行，
     说明折行会把行撑到三行高、开关顶上去，与同组对不齐（真机实测差 20dp）。写不下就省略号，完整内容进二级页。
 11. **动效只用官方组件给的**：下拉刷新 `PullToRefreshBox`（容器式加载圈，不自己画）；

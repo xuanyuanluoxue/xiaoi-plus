@@ -47,6 +47,8 @@ public final class ToolCatalog {
      * 「投递了什么、系统认没认」，不假装成功。</p>
      */
     public static final String ISLAND = "xiaoai_island";
+    /** 记录管理（完整档写）：保留策略、落盘开关、清空日志/用量。 */
+    public static final String RECORDS = "xiaoai_records";
 
     // ------------------------------------------------------------- 记忆操作
 
@@ -62,6 +64,14 @@ public final class ToolCatalog {
     public static final String OP_SHOW = "show";
     /** 收起。 */
     public static final String OP_CLEAR = "clear";
+
+    // ------------------------------------------------------------- 记录操作
+
+    public static final String OP_STATUS = "status";
+    public static final String OP_CLEAR_LOGS = "clearLogs";
+    public static final String OP_CLEAR_USAGE = "clearUsage";
+    public static final String OP_SET_RETENTION = "setRetention";
+    public static final String OP_SET_ENABLED = "setEnabled";
 
     // ------------------------------------------------------------- 参数名
 
@@ -83,6 +93,45 @@ public final class ToolCatalog {
     public static final String ARG_RAW = "rawParam";
     /** 投递形态：plain=普通通知（只靠渠道），focus=带 miui.focus.param。 */
     public static final String ARG_STYLE = "style";
+
+    // ------------------------------------------------------------- 记录参数
+
+    public static final String ARG_SCOPE = "scope";
+    public static final String ARG_LEVEL = "level";
+    public static final String ARG_Q = "q";
+    public static final String ARG_BEFORE = "before";
+    public static final String ARG_CURSOR = "cursor";
+    public static final String ARG_RANGE = "range";
+    public static final String ARG_FROM = "from";
+    public static final String ARG_TO = "to";
+    public static final String ARG_GROUP_BY = "groupBy";
+    public static final String ARG_BUCKET = "bucket";
+    public static final String ARG_SEG = "seg";
+    public static final String ARG_LOGS_DAYS = "logsDays";
+    public static final String ARG_LOGS_MAX_BYTES = "logsMaxBytes";
+    public static final String ARG_USAGE_DAYS = "usageDays";
+    public static final String ARG_USAGE_MAX_ROWS = "usageMaxRows";
+    public static final String ARG_DAILY_DAYS = "dailyDays";
+    public static final String ARG_UPSTREAM_DAYS = "upstreamDays";
+    public static final String ARG_UPSTREAM_ROWS = "upstreamRows";
+    public static final String ARG_STATS_DAYS_KEEP = "statsDays";
+    public static final String ARG_LOGS_ENABLED = "logs";
+    public static final String ARG_USAGE_ENABLED = "usage";
+    public static final String ARG_UPSTREAM_ENABLED = "upstream";
+    public static final String ARG_STATS_ENABLED = "stats";
+
+    // ------------------------------------------------------------- 记录枚举
+
+    public static final String SCOPE_LIVE = "live";
+    public static final String SCOPE_SAVED = "saved";
+    public static final String SCOPE_ALL = "all";
+    public static final String RANGE_SESSION = "session";
+    public static final String RANGE_TODAY = "today";
+    public static final String RANGE_7D = "7d";
+    public static final String RANGE_30D = "30d";
+    public static final String RANGE_ALL = "all";
+    public static final String SEG_CURRENT = "current";
+    public static final String SEG_ALL = "all";
 
     // ------------------------------------------------------------- 超级岛投递形态
 
@@ -108,7 +157,7 @@ public final class ToolCatalog {
 
     /** 完整档在只读档之外额外暴露的工具（写类 + 有副作用但只在本机的）。 */
     public static final List<String> WRITE_EXTRA = Collections.unmodifiableList(Arrays.asList(
-            MEMORY, TEST_MODEL, SWITCH_MODEL, ISLAND));
+            MEMORY, TEST_MODEL, SWITCH_MODEL, RECORDS, ISLAND));
 
     /**
      * 给工具名加命名空间前缀。

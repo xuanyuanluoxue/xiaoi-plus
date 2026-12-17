@@ -41,13 +41,14 @@ public final class LogRing {
         this.capacity = capacity < 1 ? 1 : capacity;
     }
 
-    /** 追加一条；容量满时挤掉最旧的。 */
-    public synchronized void record(String level, String msg, long nowMs) {
+    /** 追加一条；容量满时挤掉最旧的。返回新条目的 seq。 */
+    public synchronized long record(String level, String msg, long nowMs) {
         Entry e = new Entry(++seq, nowMs, level == null ? "I" : level, msg == null ? "" : msg);
         items.addLast(e);
         while (items.size() > capacity) {
             items.removeFirst();
         }
+        return e.seq;
     }
 
     /**

@@ -8,12 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +21,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,9 +36,11 @@ import plus.xiaoi.module.core.config.ModelPreferences
 import plus.xiaoi.sdk.kernel.XiaoiCore
 
 /**
- * 关于：版本、适配列表、数据入口（日志 / 导出）、作者与许可。
+ * 关于：版本、数据入口（日志 / 导出）、支持，以及置底的小爱版本适配列表。
  *
- * 日志和导出都只是「入口行」，点进去才展开——关于页本身保持可扫读。
+ * <p>项目主页 / 问题反馈 / 贡献者在主页已有入口，这里不重复；MCP 协议版本属于
+ * 协议细节，也不再放在用户可见的版本列表里。只读信息行不带图标，只有可进入的
+ * 入口行保留左侧图标。</p>
  */
 @Composable
 fun AboutScreen(
@@ -51,6 +54,20 @@ fun AboutScreen(
     val apkVersion = remember(context) { versionName(context) }
     // 映射表内容要跨 JNI 读，放到 remember 里，别每次重组都读一遍。
     val supportedList = remember { XiaoiCore.safeSupportedList() }
+    val versions = remember(supportedList) {
+        supportedList.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    }
+    // 当前安装的小爱版本：拿不到就不下结论，也不假装已适配。
+    val installedVersion = remember(context) {
+        runCatching {
+            context.packageManager
+                .getPackageInfo(XIAOI_PACKAGE, 0).versionName ?: ""
+        }.getOrDefault("")
+    }
+    val supported = remember(installedVersion, supportedList) {
+        installedVersion.isNotEmpty() &&
+            runCatching { XiaoiCore.safeIsSupported(installedVersion) }.getOrDefault(false)
+    }
     val token = prefs?.getString(ModelPreferences.TOKEN, "").orEmpty()
     val scope = rememberCoroutineScope()
     var pendingExport by remember { mutableStateOf<String?>(null) }
@@ -86,53 +103,9 @@ fun AboutScreen(
 
         SectionLabel("版本")
         RowGroup {
-            InfoCard(0, 4, "APK 版本", apkVersion)
-            // 只有这一个对外版本。SDK 就是内核（协议 + 内核 + 宿主适配层一起发版），
-            // 所以这里不再单列第二行「内核版本」——那会让用户以为有两样东西要分别升级。
-            InfoCard(1, 4, "SDK 版本", SdkInfo.VERSION)
-            InfoCard(2, 4, "MCP 端口", "${Contract.BRIDGE_PORT}")
-            InfoCard(3, 4, "MCP 协议", Contract.MCP_PROTOCOL)
-        }
-
-        SectionLabel("已适配的小爱版本")
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val list = supportedList
-                    .split(',')
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                if (list.isEmpty()) {
-                    Text(
-                        "SDK 未加载，读不到适配表",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    list.forEach { v ->
-                        Text(
-                            v,
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
-                        )
-                    }
-                    Text(
-                        "小爱每次升级都会重新混淆，版本对不上默认拒绝安装；" +
-                            "确需尝试可在「增强 → 第三方大模型」打开手动安装。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            InfoCard(0, 3, "APK 版本", apkVersion)
+            InfoCard(1, 3, "SDK 版本", SdkInfo.VERSION)
+            InfoCard(2, 3, "MCP 端口", "${Contract.BRIDGE_PORT}")
         }
 
         SectionLabel("数据")
@@ -140,9 +113,9 @@ fun AboutScreen(
             EntryCard(
                 index = 0,
                 count = 2,
-                icon = XiaoiIcons.ReceiptLong,
+                icon = XiaoiIcons.Logs,
                 title = "日志",
-                subtitle = "模块运行日志（进程内环形缓冲，最多 300 条）",
+                subtitle = "落盘运行日志 + 内存环（可过滤、翻页、清空落盘）",
                 onClick = { onOpenDetail(Detail.Logs) },
             )
             EntryCard(
@@ -150,7 +123,7 @@ fun AboutScreen(
                 count = 2,
                 icon = XiaoiIcons.FileDownload,
                 title = "导出数据",
-                subtitle = "记忆 + 工具清单 + 能力状态（Markdown）",
+                subtitle = "记忆 + 工具清单 + 能力状态 + 用量与日志（Markdown）",
                 onClick = {
                     scope.launch {
                         val doc = Exporter.build(context, token)
@@ -165,32 +138,10 @@ fun AboutScreen(
             )
         }
 
-        SectionLabel("作者与许可")
-        RowGroup {
-            InfoCard(0, 2, "作者", "轩辕落雪")
-            InfoCard(1, 2, "项目", "github.com/xuanyuanluoxue/xiaoi-plus")
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ),
-        ) {
-            Text(
-                "模块与设置页 GPL-3.0；协议与客户端组件（sdk-protocol / sdk-client）" +
-                    "Apache-2.0，可独立引用。基于 libxposed modern API 102，" +
-                    "不包含任何小爱官方代码或资源。",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(20.dp),
-            )
-        }
-
         SectionLabel("支持")
         RowGroup {
-            // 只放一行入口：三个渠道（GitHub Sponsors / 爱发电 / 微信收款码）在二级页里，
-            // 关于页本来就长，常驻三行会把版本与数据挤下去。
+            // 两个渠道（爱发电 / 微信收款码）在二级页里，
+            // 关于页只放一行入口，保持可扫读。
             EntryCard(
                 index = 0,
                 count = 1,
@@ -200,8 +151,56 @@ fun AboutScreen(
                 onClick = { onOpenDetail(Detail.Support) },
             )
         }
+
+        // 适配信息优先级低，放在页面最底部；一行状态 + 一行等宽版本号，不再逐行列表。
+        SectionCard(
+            title = "小爱版本适配",
+            subtitle = when {
+                versions.isEmpty() -> "SDK 未加载，读不到适配表"
+                installedVersion.isEmpty() -> "共 ${versions.size} 个已适配版本 · 读不到当前版本号"
+                supported -> "当前 $installedVersion 已适配 · 共 ${versions.size} 个"
+                else -> "当前 $installedVersion 未适配 · 共 ${versions.size} 个"
+            },
+        ) {
+            if (versions.isNotEmpty()) {
+                VersionLine(versions = versions, current = installedVersion)
+                if (installedVersion.isNotEmpty() && !supported) {
+                    Text(
+                        "小爱升级后会重新混淆，版本对不上默认拒绝安装；" +
+                            "确需尝试可在「配置 → 第三方大模型」高级选项打开「未适配版本手动安装」。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
+
+/** 已适配版本挤在一行等宽文本里；当前安装的版本用主色标出，不再逐行展开。 */
+@Composable
+private fun VersionLine(versions: List<String>, current: String) {
+    val scheme = MaterialTheme.colorScheme
+    Text(
+        text = buildAnnotatedString {
+            versions.forEachIndexed { index, version ->
+                if (index > 0) append("  ·  ")
+                if (version == current) {
+                    withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold)) {
+                        append(version)
+                    }
+                } else {
+                    append(version)
+                }
+            }
+        },
+        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        color = scheme.onSurfaceVariant,
+    )
+}
+
+/** 小爱宿主包名：与 ConfigProvider.Scope.DEFAULT_TARGET 保持一致。 */
+private const val XIAOI_PACKAGE = "com.miui.voiceassist"
 
 private fun versionName(context: Context): String = runCatching {
     context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"

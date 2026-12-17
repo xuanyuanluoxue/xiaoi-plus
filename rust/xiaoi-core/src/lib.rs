@@ -24,6 +24,7 @@
 pub mod island;
 pub mod policy;
 pub mod prompt;
+pub mod records;
 pub mod version;
 
 pub use island::{
@@ -34,6 +35,12 @@ pub use policy::{is_active, override_value, provider_id, supports_vision};
 pub use prompt::{
     is_replace, merge as prompt_merge, render as prompt_render, Vars as PromptVars, MODE_APPEND,
     MODE_REPLACE,
+};
+pub use records::{
+    export_markdown, export_markdown as export_records, log_filter, log_line, redact, retention_plan,
+    stat_line,
+    upstream_line, usage_aggregate, usage_archive, usage_detail, usage_line, LOG_MSG_MAX_CHARS,
+    SCHEMA as RECORDS_SCHEMA,
 };
 pub use version::{
     is_supported, known, major_minor, match_exact, match_major_minor, newest, supported_list,

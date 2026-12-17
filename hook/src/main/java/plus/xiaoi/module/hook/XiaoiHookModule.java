@@ -185,10 +185,21 @@ public final class XiaoiHookModule extends XposedModule {
                 return;
             }
 
+            // 记录目录：<小爱 filesDir>/xiaoi-plus/records（与 config.json 同根）。
+            try {
+                RecordGlue.init();
+            } catch (Throwable t) {
+                log(Log.WARN, "记录初始化异常（已忽略）：" + t);
+            }
+
             Map<String, ?> fields = getRemotePreferences(ModelPreferences.GROUP).getAll();
             // 配置唯一真相：SDK 管的 config.json（首次启动会把旧 prefs 迁移过来）。
             plus.xiaoi.sdk.xiaoi.XiaoiConfig xcfg = ConfigFile.load(fields);
             TargetConfig config = ConfigFile.toTarget(xcfg);
+            try {
+                RecordGlue.syncSegment(config.baseUrl, config.model);
+            } catch (Throwable ignored) {
+            }
 
             // 协商：先算「本进程起不起 MCP 服务 / 装不装 hook」，再动手。顺序不能反——
             // 先启动 MCP 服务的话，探测会把自己刚起的端口当成「已有人提供」，于是永远不装 hook。

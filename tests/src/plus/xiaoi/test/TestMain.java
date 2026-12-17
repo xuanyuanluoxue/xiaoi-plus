@@ -25,6 +25,13 @@ public final class TestMain {
                 throw new RuntimeException(e);
             }
         });
+        failed += run("RecordStoreTest", () -> {
+            try {
+                return RecordStoreTest.run();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
         failed += run("MemoryDocTest", MemoryDocTest::run);
         failed += run("UsageTest", UsageTest::run);
         failed += run("SdkClientTest", () -> {

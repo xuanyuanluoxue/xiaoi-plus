@@ -1,7 +1,7 @@
 # 超级岛（`xiaoai_island`）
 
 > 主题文档，不是版本说明。实现散在 `:hook`（投递）、`:sdk-protocol`（工具名/档位/上限）、
-> `:app`（超级岛测试页）。真机证据见第五节。
+> `:app`（MCP 页内的超级岛折叠板块）。真机证据见第五节。
 
 ## 一、结论先行
 
@@ -33,9 +33,9 @@
 { "param_v2": {
     "protocol": 1,                       // OS2/OS3 协议
     "business": "xiaoi",                 // 必传：运营场景
-    "enableFloat": true,                 // 更新时是否自动展开
+    "enableFloat": false,                // 更新时是否自动展开（本项目默认 false：轻通知）
     "updatable": true,
-    "islandFirstFloat": true,            // 首次出现是否直接展开态
+    "islandFirstFloat": false,           // 首次出现是否直接展开态（本项目默认 false：轻通知）
     "ticker": "…", "aodTitle": "…",      // 状态栏 / 息屏文案
     "param_island": {                    // 必传
       "islandProperty": 1,               // 1=信息展示为主，2=操作为主
@@ -70,22 +70,35 @@ nm.notify(tag, id, n);
 | `sdk-native` | JNI 入口与安全包装 | 内核的 Android 侧门面 |
 | `hook/IslandNotifier` | 用小爱 uid 发通知、能力探测 | 发通知要 `Context`，进不了纯 Rust |
 | `hook/bridge/XiaoiToolSet` | MCP 工具定义（描述里内嵌官方说明） | 说明由 `Bridge` 注入，保持该包纯 JVM 可测 |
-| `app/IslandTestScreen` | 预填 JSON + 一键触发 + 折叠说明 | 界面不该要求用户手写 JSON |
+| `app/IslandTestScreen` | MCP 页内折叠板块（默认收起）：预填 JSON + 一键触发 + 折叠高级 JSON 与说明 | 界面不该要求用户手写 JSON；超级岛入口不单独占二级页 |
+| `app/MainActivity.showHint` | 项目内所有反馈统一走超级岛：`id=xiaoi-plus`，标题（岛上右侧大字）即提示消息本身（`✅` 前缀，按 22 字上限截断、无正文行），3 秒后 `op=clear`；投递失败才回落 Snackbar | 统一通知通道（配置已保存、主页刷新、错误提示等），同 id 更新不叠通知，不硬编码岛文案 |
+| `rust/xiaoi-core/island.rs` 默认形态 | `enableFloat=false`、`islandFirstFloat=false`：首次与更新都不自动展开成大岛，只以小岛 / 轻通知呈现 | 反馈不打扰当前界面；需要自动浮出时由调用方用 `rawParam` 覆盖这两个字段 |
 
 **Java 侧不留第二份 JSON**：内核不可用时 `op=show` 直接报错不投递，而不是悄悄换成一份
 Java 版结构——两份结构一定会各自漂移。
 
-输入只有一行标题 + 一行正文，所以挑「只要文字」的组合：
+**A/B 区布局**：大岛以摄像头为界分 A（左）/ B（右）两区；`param()` 把图标放在 A 区的
+`imageTextInfoLeft.picInfo`（只放图标、不放文字），把提示文字放在 B 区的 `textInfo`，
+因此岛上是「左侧小爱图标 + 右侧内容」，不再是内容挤在左侧。
+
+**默认轻通知（不自动展开）**：`param()` 固定输出 `"enableFloat":false` 与 `"islandFirstFloat":false`，
+投递后只在状态栏 / 小岛以收起态出现，点按才展开成大岛；应用内 `showHint` 仍用 `style=focus`（保留岛形态），
+但不带自动展开，因此不会每次提示都弹一整张大岛卡片。
+
+输入只有一行标题 + 一行正文，所以用模板库组合 2（**左图标、右内容**）：
 
 | 位置 | 组件 | 字段 |
 |---|---|---|
-| 大岛 A 区 | `imageTextInfoLeft`（图文组件1，`type=1`） | `picInfo{type:1,pic}` + `textInfo{title,content,showHighlightColor}` |
+| 大岛 A 区（摄像头左） | `imageTextInfoLeft`（图文组件1，`type=1`） | 只放 `picInfo{type:1,pic}`（小爱应用图标） |
+| 大岛 B 区（摄像头右） | `textInfo`（文本组件） | `{title, content, showHighlightColor}`（提示内容在右侧） |
 | 小岛 | `picInfo`（图标组件） | `{type:1,pic}` |
 | 焦点通知 / 展开态 | `baseInfo.type=1`（文本组件1） | `title` / `content` / `colorTitle` |
 
-`picInfo.pic` 填的是 `miui.focus.pics` 这个 `Bundle` 里的 key，模块现画一个位图放进去
-（`miui.focus.pic_xiaoi`）。**不用资源 id**：`setSmallIcon(int)` / `Icon.createWithResource`
-的资源 id 是按**发通知的包**解析的，指向 `android` 包在小爱包里会落空。
+`picInfo.pic` 填的是 `miui.focus.pics` 这个 `Bundle` 里的 key（`miui.focus.pic_xiaoi`），
+位图由 `IslandNotifier` 从宿主（小爱）的 `ApplicationInfo.loadIcon` 取得并转成 96×96 位图——
+岛的左侧显示的正是小爱自己的应用图标；个别 ROM 取图标失败时才退回自绘蓝圆兜底。**不用资源 id**：
+`setSmallIcon(int)` / `Icon.createWithResource` 的资源 id 是按**发通知的包**解析的，指向
+`android` 包在小爱包里会落空。
 
 **没选**的东西：`hintInfo`（要配 `miui.focus.actions` 里的 Action，指过去没有就会空）、
 `extraInfo`（车型字段，与语义无关）、`miui.focus.rv`（自定义 RemoteViews，等于自己画 UI，
@@ -107,7 +120,7 @@ dumpsys   → NotificationRecord(... pkg=com.miui.voiceassist ... channel=super_
 对照       → 同样内容用 style=plain 重投：只有状态栏小图标，不上岛
 
 二次验证（参数改由内核构造、debug 包 + adb install -r -d）
-op=probe  → coreReady=true  docUrl=https://dev.mi.com/…?pId=2131  spec 1550 字
+op=probe  → coreReady=true  docUrl=https://dev.mi.com/…?pId=2131  spec 1718 字
             sampleParam 可被 JSON.parse 通过
 tools/list → xiaoai_island.description 1875 字，含「miui.focus.param 调用说明」与 showHighlightColor
 op=show   → ok=true  paramSource=official  屏幕出现「内核投递」岛（正文「参数来自 rust/xiaoi-core」）

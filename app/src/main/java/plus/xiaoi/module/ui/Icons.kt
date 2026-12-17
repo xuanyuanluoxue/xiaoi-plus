@@ -4,161 +4,344 @@ package plus.xiaoi.module.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
- * 项目自带的图标：**Google Material Symbols（Outlined）**，与 Material 3 Expressive 同一套语言。
+ * 项目自带的图标：**Tabler Icons（Outline）**，MIT 许可。
  *
- * <p>为什么不加 `androidx.compose.material:material-icons-extended`：Google 已在官方文档里
- * 声明 Material Icons 工件「不再维护、不建议使用」，且本项目 `isMinifyEnabled = false`
- * （模块要靠反射拿类名，不能混淆），R8 不会裁掉未使用的图标，那个 AAR 会让 APK 直接涨几十 MB。
- * 这里只把用到的图形路径抄进来：零依赖、零资源、每个图标几百字节到 1 KB。</p>
+ * <p>为什么要自建而不用 `material-icons-extended`：Google 已声明该工件「不再维护、不建议使用」，
+ * 且本项目 `isMinifyEnabled = false`（模块要靠反射拿类名，不能混淆），R8 不会裁掉未使用的图标，
+ * 那个 AAR 会让 APK 直接涨几十 MB。这里只把用到的图形路径抄进来：零依赖、零资源。</p>
  *
- * <p>路径数据来自 <a href="https://github.com/google/material-design-icons">google/material-design-icons</a>
- * （Apache-2.0），取自 `symbols/web/&lt;name&gt;/materialsymbolsoutlined/&lt;name&gt;_24px.svg`。
- * 新增图标照抄同目录的 `d` 属性即可，**不要手绘、不要引第三方图标库**。</p>
+ * <p>路径数据来自 <a href="https://github.com/tabler/tabler-icons">tabler/tabler-icons</a>
+ * （MIT），取自 `@tabler/icons` 3.59.0 的 `icons/outline/&lt;name&gt;.svg` 原文：
+ * 24×24 视口、`fill="none"`、`stroke="currentColor"`、线宽 2、圆头圆角。新增图标照抄同目录的
+ * path 列表即可，**不要手绘、不要混用填充式 Material 图标**——线宽与光学尺寸会不一致。</p>
  *
- * <p><b>坐标系</b>：Material Symbols 用 `viewBox="0 -960 960 960"`（y 轴向上、原点在左上角之上）。
- * Compose 的 `ImageVector` 没有 `android:translateY` 可用（`Builder.addGroup` 在这个版本没有
- * 带 block 的重载），所以落地时把**绝对坐标的 y 统一 +960** 搬进 0..960 视口——数字是生成时
- * 算好的，改图标时照做即可，别把未偏移的数据直接放进来（会画到画布上方，界面上一片空白）。</p>
+ * <p><b>为什么是描边</b>：Tabler 是线性图标，直接用 `fill` 会变成实心块；`tabler()` 统一设置
+ * `fill = null` + 描边 `SolidColor(Color.Black)`，颜色由 `Icon(tint = ...)` 的 ColorFilter 决定。
+ * 官方品牌图形「轩」（[Xuan]）是唯一定制的双色矢量，不属于 Tabler。</p>
  */
 object XiaoiIcons {
 
-    /** `tune`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `home`（Tabler Icons，MIT）：底栏「主页」。 */
+    val Home: ImageVector by lazy {
+        tabler(
+            "Home",
+            listOf(
+                "M5 12l-2 0l9 -9l9 9l-2 0",
+                "M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7",
+                "M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6",
+            ),
+        )
+    }
+
+    /** `info-circle`（Tabler Icons，MIT）：底栏「关于」。 */
+    val InfoCircle: ImageVector by lazy {
+        tabler(
+            "InfoCircle",
+            listOf(
+                "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0",
+                "M12 9h.01",
+                "M11 12h1v4h1",
+            ),
+        )
+    }
+
+    /** `arrow-left`（Tabler Icons，MIT）：二级页返回。 */
+    val ArrowLeft: ImageVector by lazy {
+        tabler(
+            "ArrowLeft",
+            listOf(
+                "M5 12l14 0",
+                "M5 12l6 6",
+                "M5 12l6 -6",
+            ),
+        )
+    }
+
+    /** `chevron-right`（Tabler Icons，MIT）：列表行尾箭头。 */
+    val ChevronRight: ImageVector by lazy {
+        tabler(
+            "ChevronRight",
+            listOf(
+                "M9 6l6 6l-6 6",
+            ),
+        )
+    }
+
+    /** `adjustments-horizontal`（Tabler Icons，MIT）：配置（调节参数）。 */
     val Tune: ImageVector by lazy {
-        vector(
+        tabler(
             "Tune",
-            960f,
-            "M 440 840v -240h 80v 80h 320v 80H 520v 80h -80Zm -320 -80v -80h 240v 80H 120Zm 160 -160v -80H 120v -80h 160v -80h 80v 240h -80Zm 160 -80v -80h 400v 80H 440Zm 160 -160v -240h 80v 80h 160v 80H 680v 80h -80Zm -480 -80v -80h 400v 80H 120Z",
+            listOf(
+                "M12 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+                "M4 6l8 0",
+                "M16 6l4 0",
+                "M6 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+                "M4 12l2 0",
+                "M10 12l10 0",
+                "M15 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+                "M4 18l11 0",
+                "M19 18l1 0",
+            ),
         )
     }
 
-    /** `psychology`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `brain`（Tabler Icons，MIT）：第三方大模型。 */
     val Psychology: ImageVector by lazy {
-        vector(
+        tabler(
             "Psychology",
-            960f,
-            "M 240 880v -172q -57 -52 -88.5 -121.5T 120 440q 0 -150 105 -255t 255 -105q 125 0 221.5 73.5T 827 345l 52 205q 5 19 -7 34.5T 840 600h -80v 120q 0 33 -23.5 56.5T 680 800h -80v 80h -80v -160h 160v -200h 108l -38 -155q -23 -91 -98 -148t -172 -57q -116 0 -198 81t -82 197q 0 60 24.5 114t 69.5 96l 26 24v 208h -80Zm 254 -360Zm -54 80h 80l 6 -50q 8 -3 14.5 -7t 11.5 -9l 46 20 40 -68 -40 -30q 2 -8 2 -16t -2 -16l 40 -30 -40 -68 -46 20q -5 -5 -11.5 -9t -14.5 -7l -6 -50h -80l -6 50q -8 3 -14.5 7t -11.5 9l -46 -20 -40 68 40 30q -2 8 -2 16t 2 16l -40 30 40 68 46 -20q 5 5 11.5 9t 14.5 7l 6 50Zm 40 -100q -25 0 -42.5 -17.5T 420 440q 0 -25 17.5 -42.5T 480 380q 25 0 42.5 17.5T 540 440q 0 25 -17.5 42.5T 480 500Z",
+            listOf(
+                "M15.5 13a3.5 3.5 0 0 0 -3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8",
+                "M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1 -7 0v-1.8",
+                "M17.5 16a3.5 3.5 0 0 0 0 -7h-.5",
+                "M19 9.3v-2.8a3.5 3.5 0 0 0 -7 0",
+                "M6.5 16a3.5 3.5 0 0 1 0 -7h.5",
+                "M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10",
+            ),
         )
     }
 
-    /** `database`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `database`（Tabler Icons，MIT）：记忆存储。 */
     val Database: ImageVector by lazy {
-        vector(
+        tabler(
             "Database",
-            960f,
-            "M 480 840q -151 0 -255.5 -46.5T 120 680v -400q 0 -66 105.5 -113T 480 120q 149 0 254.5 47T 840 280v 400q 0 67 -104.5 113.5T 480 840Zm 0 -479q 89 0 179 -25.5T 760 281q -11 -29 -100.5 -55T 480 200q -91 0 -178.5 25.5T 200 281q 14 30 101.5 55T 480 361Zm 0 199q 42 0 81 -4t 74.5 -11.5q 35.5 -7.5 67 -18.5t 57.5 -25v -120q -26 14 -57.5 25t -67 18.5Q 600 432 561 436t -81 4q -42 0 -82 -4t -75.5 -11.5Q 287 417 256 406t -56 -25v 120q 25 14 56 25t 66.5 18.5Q 358 552 398 556t 82 4Zm 0 200q 46 0 93.5 -7t 87.5 -18.5q 40 -11.5 67 -26t 32 -29.5v -98q -26 14 -57.5 25t -67 18.5Q 600 632 561 636t -81 4q -42 0 -82 -4t -75.5 -11.5Q 287 617 256 606t -56 -25v 99q 5 15 31.5 29t 66.5 25.5q 40 11.5 88 18.5t 94 7Z",
+            listOf(
+                "M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0",
+                "M4 6v6a8 3 0 0 0 16 0v-6",
+                "M4 12v6a8 3 0 0 0 16 0v-6",
+            ),
         )
     }
 
-    /** `hub`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `plug-connected`（Tabler Icons，MIT）：MCP 连接。 */
     val Hub: ImageVector by lazy {
-        vector(
+        tabler(
             "Hub",
-            960f,
-            "M 240 920q -50 0 -85 -35t -35 -85q 0 -50 35 -85t 85 -35q 14 0 26 3t 23 8l 57 -71q -28 -31 -39 -70t -5 -78l -81 -27q -17 25 -43 40t -58 15q -50 0 -85 -35T 0 380q 0 -50 35 -85t 85 -35q 50 0 85 35t 35 85v 8l 81 28q 20 -36 53.5 -61t 75.5 -32v -87q -39 -11 -64.5 -42.5T 360 120q 0 -50 35 -85t 85 -35q 50 0 85 35t 35 85q 0 42 -26 73.5T 510 236v 87q 42 7 75.5 32t 53.5 61l 81 -28v -8q 0 -50 35 -85t 85 -35q 50 0 85 35t 35 85q 0 50 -35 85t -85 35q -32 0 -58.5 -15T 739 445l -81 27q 6 39 -5 77.5T 614 620l 57 70q 11 -5 23 -7.5t 26 -2.5q 50 0 85 35t 35 85q 0 50 -35 85t -85 35q -50 0 -85 -35t -35 -85q 0 -20 6.5 -38.5T 624 728l -57 -71q -41 23 -87.5 23T 392 657l -56 71q 11 15 17.5 33.5T 360 800q 0 50 -35 85t -85 35ZM 120 420q 17 0 28.5 -11.5T 160 380q 0 -17 -11.5 -28.5T 120 340q -17 0 -28.5 11.5T 80 380q 0 17 11.5 28.5T 120 420Zm 120 420q 17 0 28.5 -11.5T 280 800q 0 -17 -11.5 -28.5T 240 760q -17 0 -28.5 11.5T 200 800q 0 17 11.5 28.5T 240 840Zm 240 -680q 17 0 28.5 -11.5T 520 120q 0 -17 -11.5 -28.5T 480 80q -17 0 -28.5 11.5T 440 120q 0 17 11.5 28.5T 480 160Zm 0 440q 42 0 71 -29t 29 -71q 0 -42 -29 -71t -71 -29q -42 0 -71 29t -29 71q 0 42 29 71t 71 29Zm 240 240q 17 0 28.5 -11.5T 760 800q 0 -17 -11.5 -28.5T 720 760q -17 0 -28.5 11.5T 680 800q 0 17 11.5 28.5T 720 840Zm 120 -420q 17 0 28.5 -11.5T 880 380q 0 -17 -11.5 -28.5T 840 340q -17 0 -28.5 11.5T 800 380q 0 17 11.5 28.5T 840 420ZM 480 120ZM 120 380Zm 360 120Zm 360 -120ZM 240 800Zm 480 0Z",
+            listOf(
+                "M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5",
+                "M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5",
+                "M3 21l2.5 -2.5",
+                "M18.5 5.5l2.5 -2.5",
+                "M10 11l-2 2",
+                "M13 14l-2 2",
+            ),
         )
     }
 
-    /** `bar_chart`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `shield-check`（Tabler Icons，MIT）：Root 权限检查。 */
+    val ShieldCheck: ImageVector by lazy {
+        tabler(
+            "ShieldCheck",
+            listOf(
+                "M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06",
+                "M15 19l2 2l4 -4",
+            ),
+        )
+    }
+
+    /** `chart-bar`（Tabler Icons，MIT）：用量统计。 */
     val BarChart: ImageVector by lazy {
-        vector(
+        tabler(
             "BarChart",
-            960f,
-            "M 640 800v -280h 160v 280H 640Zm -240 0v -640h 160v 640H 400Zm -240 0v -440h 160v 440H 160Z",
+            listOf(
+                "M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6",
+                "M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -10",
+                "M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -14",
+                "M4 20h14",
+            ),
         )
     }
 
-    /** `receipt_long`（Material Symbols Outlined，Apache-2.0）。 */
-    val ReceiptLong: ImageVector by lazy {
-        vector(
-            "ReceiptLong",
-            960f,
-            "M 240 880q -50 0 -85 -35t -35 -85v -120h 120v -560l 60 60 60 -60 60 60 60 -60 60 60 60 -60 60 60 60 -60 60 60 60 -60v 680q 0 50 -35 85t -85 35H 240Zm 480 -80q 17 0 28.5 -11.5T 760 760v -560H 320v 440h 360v 120q 0 17 11.5 28.5T 720 800ZM 360 360v -80h 240v 80H 360Zm 0 120v -80h 240v 80H 360Zm 320 -120q -17 0 -28.5 -11.5T 640 320q 0 -17 11.5 -28.5T 680 280q 17 0 28.5 11.5T 720 320q 0 17 -11.5 28.5T 680 360Zm 0 120q -17 0 -28.5 -11.5T 640 440q 0 -17 11.5 -28.5T 680 400q 17 0 28.5 11.5T 720 440q 0 17 -11.5 28.5T 680 480ZM 240 800h 360v -80H 200v 40q 0 17 11.5 28.5T 240 800Zm -40 0v -80 80Z",
+    /** `file-text`（Tabler Icons，MIT）：日志（与导出图标同等光学高度）。 */
+    val Logs: ImageVector by lazy {
+        tabler(
+            "Logs",
+            listOf(
+                "M14 3v4a1 1 0 0 0 1 1h4",
+                "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2",
+                "M9 9l1 0",
+                "M9 13l6 0",
+                "M9 17l6 0",
+            ),
         )
     }
 
-    /** `file_download`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `download`（Tabler Icons，MIT）：导出数据。 */
     val FileDownload: ImageVector by lazy {
-        vector(
+        tabler(
             "FileDownload",
-            24f,
-            "M6 20q-.825 0-1.412-.587Q4 18.825 4 18v-3h2v3h12v-3h2v3q0 .825-.587 1.413Q18.825 20 18 20Zm6-4-5-5 1.4-1.45 2.6 2.6V4h2v8.15l2.6-2.6L17 11Z",
+            listOf(
+                "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2",
+                "M7 11l5 5l5 -5",
+                "M12 4l0 12",
+            ),
         )
     }
 
-    /** `link`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `link`（Tabler Icons，MIT）：项目主页 / 链接。 */
     val Link: ImageVector by lazy {
-        vector(
+        tabler(
             "Link",
-            960f,
-            "M 440 680H 280q -83 0 -141.5 -58.5T 80 480q 0 -83 58.5 -141.5T 280 280h 160v 80H 280q -50 0 -85 35t -35 85q 0 50 35 85t 85 35h 160v 80ZM 320 520v -80h 320v 80H 320Zm 200 160v -80h 160q 50 0 85 -35t 35 -85q 0 -50 -35 -85t -85 -35H 520v -80h 160q 83 0 141.5 58.5T 880 480q 0 83 -58.5 141.5T 680 680H 520Z",
+            listOf(
+                "M9 15l6 -6",
+                "M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464",
+                "M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463",
+            ),
         )
     }
 
-    /** `bug_report`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `bug`（Tabler Icons，MIT）：问题反馈。 */
     val BugReport: ImageVector by lazy {
-        vector(
+        tabler(
             "BugReport",
-            960f,
-            "M 480 760q 66 0 113 -47t 47 -113v -160q 0 -66 -47 -113t -113 -47q -66 0 -113 47t -47 113v 160q 0 66 47 113t 113 47Zm -80 -120h 160v -80H 400v 80Zm 0 -160h 160v -80H 400v 80Zm 80 40Zm 0 320q -65 0 -120.5 -32T 272 720H 160v -80h 84q -3 -20 -3.5 -40t -0.5 -40h -80v -80h 80q 0 -20 0.5 -40t 3.5 -40h -84v -80h 112q 14 -23 31.5 -43t 40.5 -35l -64 -66 56 -56 86 86q 28 -9 57 -9t 57 9l 88 -86 56 56 -66 66q 23 15 41.5 34.5T 688 320h 112v 80h -84q 3 20 3.5 40t 0.5 40h 80v 80h -80q 0 20 -0.5 40t -3.5 40h 84v 80H 688q -32 56 -87.5 88T 480 840Z",
+            listOf(
+                "M9 9v-1a3 3 0 0 1 6 0v1",
+                "M8 9h8a6 6 0 0 1 1 3v3a5 5 0 0 1 -10 0v-3a6 6 0 0 1 1 -3",
+                "M3 13l4 0",
+                "M17 13l4 0",
+                "M12 20l0 -6",
+                "M4 19l3.35 -2",
+                "M20 19l-3.35 -2",
+                "M4 7l3.75 2.4",
+                "M20 7l-3.75 2.4",
+            ),
         )
     }
 
-    /** `check_circle`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `circle-check`（Tabler Icons，MIT）：成功、已通过。 */
     val CheckCircle: ImageVector by lazy {
-        vector(
+        tabler(
             "CheckCircle",
-            960f,
-            "m 424 -296 282 -282 -56 -56 -226 226 -114 -114 -56 56 170 170Zm 56 216q -83 0 -156 -31.5T 197 763q -54 -54 -85.5 -127T 80 480q 0 -83 31.5 -156T 197 197q 54 -54 127 -85.5T 480 80q 83 0 156 31.5T 763 197q 54 54 85.5 127T 880 480q 0 83 -31.5 156T 763 763q -54 54 -127 85.5T 480 880Zm 0 -80q 134 0 227 -93t 93 -227q 0 -134 -93 -227t -227 -93q -134 0 -227 93t -93 227q 0 134 93 227t 227 93Zm 0 -320Z",
+            listOf(
+                "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0",
+                "M9 12l2 2l4 -4",
+            ),
         )
     }
 
-    /** `error`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `alert-circle`（Tabler Icons，MIT）：错误、阻塞项。 */
     val Error: ImageVector by lazy {
-        vector(
+        tabler(
             "Error",
-            960f,
-            "M 480 680q 17 0 28.5 -11.5T 520 640q 0 -17 -11.5 -28.5T 480 600q -17 0 -28.5 11.5T 440 640q 0 17 11.5 28.5T 480 680Zm -40 -160h 80v -240h -80v 240Zm 40 360q -83 0 -156 -31.5T 197 763q -54 -54 -85.5 -127T 80 480q 0 -83 31.5 -156T 197 197q 54 -54 127 -85.5T 480 80q 83 0 156 31.5T 763 197q 54 54 85.5 127T 880 480q 0 83 -31.5 156T 763 763q -54 54 -127 85.5T 480 880Zm 0 -80q 134 0 227 -93t 93 -227q 0 -134 -93 -227t -227 -93q -134 0 -227 93t -93 227q 0 134 93 227t 227 93Zm 0 -320Z",
+            listOf(
+                "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0",
+                "M12 8v4",
+                "M12 16h.01",
+            ),
         )
     }
 
-    /** `link_off`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `unlink`（Tabler Icons，MIT）：未连接 / 不可达。 */
     val LinkOff: ImageVector by lazy {
-        vector(
+        tabler(
             "LinkOff",
-            960f,
-            "m 770 -302 -60 -62q 40 -11 65 -42.5t 25 -73.5q 0 -50 -35 -85t -85 -35H 520v -80h 160q 83 0 141.5 58.5T 880 480q 0 57 -29.5 105T 770 658ZM 634 520l -80 -80h 86v 80h -6ZM 792 904 56 168l 56 -56 736 736 -56 56ZM 440 680H 280q -83 0 -141.5 -58.5T 80 480q 0 -69 42 -123t 108 -71l 74 74h -24q -50 0 -85 35t -35 85q 0 50 35 85t 85 35h 160v 80ZM 320 520v -80h 65l 79 80H 320Z",
+            listOf(
+                "M17 22v-2",
+                "M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464",
+                "M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463",
+                "M20 17h2",
+                "M2 7h2",
+                "M7 2v2",
+            ),
         )
     }
 
-    /** `restart_alt`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `reload`（Tabler Icons，MIT）：重启超级小爱。 */
     val RestartAlt: ImageVector by lazy {
-        vector(
+        tabler(
             "RestartAlt",
-            960f,
-            "M 440 838q -121 -15 -200.5 -105.5T 160 520q 0 -66 26 -126.5T 260 288l 57 57q -38 34 -57.5 79T 240 520q 0 88 56 155.5T 440 758v 80Zm 80 0v -80q 87 -16 143.5 -83T 720 520q 0 -100 -70 -170t -170 -70h -3l 44 44 -56 56 -140 -140 140 -140 56 56 -44 44h 3q 134 0 227 93t 93 227q 0 121 -79.5 211.5T 520 838Z",
+            listOf(
+                "M19.933 13.041a8 8 0 1 1 -9.925 -8.788c3.899 -1 7.935 1.007 9.425 4.747",
+                "M20 4v5h-5",
+            ),
         )
     }
 
-    /** `volunteer_activism`（Material Symbols Outlined，Apache-2.0）。 */
+    /** `heart-handshake`（Tabler Icons，MIT）：支持与赞助。 */
     val VolunteerActivism: ImageVector by lazy {
-        vector(
+        tabler(
             "VolunteerActivism",
-            960f,
-            "M 640 520 L 474 358 q -31 -30 -52.5 -66.5 T 400 212 q 0 -55 38.5 -93.5 T 532 80 q 32 0 60 13.5 t 48 36.5 q 20 -23 48 -36.5 t 60 -13.5 q 55 0 93.5 38.5 T 880 212 q 0 43 -21 79.5 T 807 358 L 640 520 Z m 0 -112 l 109 -107 q 19 -19 35 -40.5 t 16 -48.5 q 0 -22 -15 -37 t -37 -15 q -14 0 -26.5 5.5 T 700 182 l -60 72 l -60 -72 q -9 -11 -21.5 -16.5 T 532 160 q -22 0 -37 15 t -15 37 q 0 27 16 48.5 t 35 40.5 l 109 107 Z M 280 740 l 278 76 l 238 -74 q -5 -9 -14.5 -15.5 T 760 720 H 558 q -27 0 -43 -2 t -33 -8 l -93 -31 l 22 -78 l 81 27 q 17 5 40 8 t 68 4 q 0 -11 -6.5 -21 T 578 606 l -234 -86 h -64 v 220 Z M 40 880 v -440 h 304 q 7 0 14 1.5 t 13 3.5 l 235 87 q 33 12 53.5 42 t 20.5 66 h 80 q 50 0 85 33 t 35 87 v 40 L 560 900 l -280 -78 v 58 H 40 Z m 80 -80 h 80 v -280 h -80 v 280 Z m 520 -546 Z",
+            listOf(
+                "M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572",
+                "M12 6l-3.293 3.293a1 1 0 0 0 0 1.414l.543 .543c.69 .69 1.81 .69 2.5 0l1 -1a3.182 3.182 0 0 1 4.5 0l2.25 2.25",
+                "M12.5 15.5l2 2",
+                "M15 13l2 2",
+            ),
         )
     }
 
-    /** `bolt`（Material Symbols Outlined，Apache-2.0）。 */
-    val Bolt: ImageVector by lazy {
-        vector(
-            "Bolt",
-            960f,
-            "M 0 960 m 422 -232 l 207 -248 H 469 l 29 -227 l -185 267 h 139 l -30 208 Z M 320 880 l 40 -280 H 160 l 360 -520 h 80 l -40 320 h 240 L 400 880 h -80 Z m 151 -390 Z",
+    /** `bolt`（Tabler Icons，MIT）：爱发电。 */
+    val ElectricBolt: ImageVector by lazy {
+        tabler(
+            "ElectricBolt",
+            listOf(
+                "M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11",
+            ),
+        )
+    }
+
+    /** `search`（Tabler Icons，MIT）：搜索。 */
+    val Search: ImageVector by lazy {
+        tabler(
+            "Search",
+            listOf(
+                "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0",
+                "M21 21l-6 -6",
+            ),
+        )
+    }
+
+    /** `filter`（Tabler Icons，MIT）：筛选。 */
+    val FilterList: ImageVector by lazy {
+        tabler(
+            "FilterList",
+            listOf(
+                "M4 4h16v2.172a2 2 0 0 1 -.586 1.414l-4.414 4.414v7l-6 2v-8.5l-4.48 -4.928a2 2 0 0 1 -.52 -1.345v-2.227",
+            ),
+        )
+    }
+
+    /** `trash`（Tabler Icons，MIT）：删除 / 清空。 */
+    val Delete: ImageVector by lazy {
+        tabler(
+            "Delete",
+            listOf(
+                "M4 7l16 0",
+                "M10 11l0 6",
+                "M14 11l0 6",
+                "M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12",
+                "M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3",
+            ),
+        )
+    }
+
+    /** `calendar`（Tabler Icons，MIT）：日期 / 天数。 */
+    val CalendarMonth: ImageVector by lazy {
+        tabler(
+            "CalendarMonth",
+            listOf(
+                "M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12",
+                "M16 3v4",
+                "M8 3v4",
+                "M4 11h16",
+            ),
+        )
+    }
+
+    /** `braces`（Tabler Icons，MIT）：JSON 原文。 */
+    val DataObject: ImageVector by lazy {
+        tabler(
+            "DataObject",
+            listOf(
+                "M7 4a2 2 0 0 0 -2 2v3a2 3 0 0 1 -2 3a2 3 0 0 1 2 3v3a2 2 0 0 0 2 2",
+                "M17 4a2 2 0 0 1 2 2v3a2 3 0 0 0 2 3a2 3 0 0 0 -2 3v3a2 2 0 0 1 -2 2",
+            ),
         )
     }
 
@@ -167,7 +350,7 @@ object XiaoiIcons {
      *
      * <p>双色扁平：底层整块剪影 `#03B5FF`（青），上层填充 `#595FB5`（紫），都用 evenOdd 挖孔，
      * 这样相邻边不会在抗锯齿时露白缝。与启动器图标前景 `ic_launcher_foreground.xml` 是同一份几何。
-     * 它不是 Material Symbols，用法要 `tint = Color.Unspecified` 保留自带两色。</p>
+     * 它不是 Tabler 图标，用法要 `tint = Color.Unspecified` 保留自带两色。</p>
      */
     val Xuan: ImageVector by lazy {
         ImageVector.Builder(
@@ -190,15 +373,24 @@ object XiaoiIcons {
         }.build()
     }
 
-    /** 960 视口的 Symbol（所有 Material Symbols 都是这个坐标系，y 已在生成时抬到 0..960）。 */
-    private fun vector(name: String, viewport: Float, pathData: String): ImageVector =
+    /** Tabler Outline 图标：24×24 视口，纯描边（线宽 2、圆头圆角），颜色由 Icon 的 tint 决定。 */
+    private fun tabler(name: String, paths: List<String>): ImageVector =
         ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
-            viewportWidth = viewport,
-            viewportHeight = viewport,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
         ).apply {
-            addPath(pathData = addPathNodes(pathData), fill = SolidColor(Color.Black))
+            paths.forEach { d ->
+                addPath(
+                    pathData = addPathNodes(d),
+                    fill = null,
+                    stroke = SolidColor(Color.Black),
+                    strokeLineWidth = 2f,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
         }.build()
 }

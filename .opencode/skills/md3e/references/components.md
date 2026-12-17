@@ -93,7 +93,7 @@ RowGroup {                                  // Column(spacedBy(ListItemDefaults.
             onClick = { … },
             shapes = ListItemDefaults.segmentedShapes(index = i, count = items.size),
             leadingContent = { Icon(item.icon, contentDescription = null) },
-            trailingContent = { Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null) },
+            trailingContent = { Icon(XiaoiIcons.ChevronRight, contentDescription = null) },
             supportingContent = { Text(item.subtitle) },
             content = { Text(item.title) },   // ← 1.5.0 的标题槽位叫 content，不是 headlineContent
         )
@@ -197,7 +197,8 @@ verticalAlignment, colors, elevation, contentPadding, content)`；
 - 尺寸：列表/行卡片 **24dp**（官方 expressive list 用 20dp，本项目取 24 属自定义）；
   横幅内 20dp；强调 28–40dp；空态 96dp 圆盘
 - 颜色 `onSurfaceVariant`（弱）/ `primary`（强调）/ `error`（告警）
-- **图标来源**：Google Material Symbols（Outlined），路径数据落在 `app/…/ui/Icons.kt` 的 `XiaoiIcons`。
-  不引第三方图标库；不引 `material-icons-extended`（官方已停止维护，且本项目不开 R8，会让 APK 涨几十 MB）。
-- 少数基础图标仍可用 `material-icons-core`（home / info / settings / arrow_back / chevron）；
-  语义更细的（tune / psychology / hub / bar_chart / bug_report / restart_alt …）一律用 `XiaoiIcons`。
+- **图标来源**：Tabler Icons（Outline，MIT），路径数据落在 `app/…/ui/Icons.kt` 的 `XiaoiIcons`。
+  24×24 视口纯描边（线宽 2、圆头圆角），颜色由 `Icon(tint = …)` 决定。
+  不引 `material-icons-extended`，也不引运行时图标库依赖（本项目不开 R8，会让 APK 变大）。
+- 包括底栏（home / info-circle）、返回（arrow-left）、行尾箭头（chevron-right）在内，**一律用 `XiaoiIcons`**，
+  不再用 `Icons.Filled.*`；品牌图形「轩」`Xuan` 是唯一定制的双色矢量。

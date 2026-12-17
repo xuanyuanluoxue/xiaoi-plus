@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import plus.xiaoi.module.core.SdkInfo
 import plus.xiaoi.module.core.config.ModelPreferences
 
 /**
@@ -61,7 +60,6 @@ import plus.xiaoi.module.core.config.ModelPreferences
 fun HomeScreen(
     prefs: SharedPreferences?,
     reloadKey: Int,
-    onOpenEnhance: () -> Unit,
     modifier: Modifier = Modifier,
     onMessage: (String) -> Unit = {},
 ) {
@@ -78,7 +76,15 @@ fun HomeScreen(
         val manual = pulled
         val started = System.currentTimeMillis()
         snapshot = BridgeRepo.snapshot(token)
-        usage = BridgeRepo.usage(token, manual)
+        // 看落盘聚合（range=all, seg=all）：重启小爱后内存账本为空，
+        // 但记录目录里的历史用量仍在，主页不该显示「暂无记录」。
+        usage = BridgeRepo.usageQuery(
+            token = token,
+            refresh = manual,
+            range = "all",
+            seg = "all",
+            limit = 0,
+        )
         if (manual) {
             // 本地读一次 MCP 只要几十毫秒：不兜一下时间，官方加载动画一闪就没了，
             // 用户看到的就是「刷了但什么也没发生」。
@@ -91,7 +97,7 @@ fun HomeScreen(
                 when {
                     s == null -> "刷新失败：MCP 不可达"
                     !s.reachable -> "刷新失败：" + s.error.ifEmpty { "MCP 不可达" }
-                    else -> "已刷新 · 端口 " + s.port + " · 只读档 " + s.toolsReadonly.size + " 个工具"
+                    else -> "已刷新"
                 },
             )
         }
@@ -114,11 +120,10 @@ fun HomeScreen(
                     EmptyState(
                         icon = XiaoiIcons.LinkOff,
                         title = "MCP 不可达",
-                        body = s.error.ifEmpty { "MCP 没开、令牌不对，或小爱进程还没启动。" },
-                        action = { Button(onClick = onOpenEnhance) { Text("去增强页检查") } },
+                        body = s.error.ifEmpty { "MCP 没开、令牌不对，或小爱进程还没启动。到「配置」检查开关与令牌。" },
                     )
                 } else {
-                    SystemSection(s, usage, token, onOpenEnhance, onMessage)
+                    SystemSection(s, usage, token, onMessage)
                 }
             }
             Spacer(Modifier.size(8.dp))
@@ -177,7 +182,6 @@ private fun SystemSection(
     s: BridgeRepo.Snapshot,
     usage: Map<*, *>?,
     token: String,
-    onOpenEnhance: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     // 服务端报的 enabled 快照；热切换后立刻跟着变（不用重新拉整份快照）
@@ -194,7 +198,7 @@ private fun SystemSection(
             else -> "已切回官方模型"
         },
         body = when {
-            !s.hooksOn -> "配置未启用、版本不适配，或 SDK 未加载。到「增强」开启或补齐参数"
+            !s.hooksOn -> "配置未启用、版本不适配，或 SDK 未加载。到「配置」开启或补齐参数"
             enabled -> "小爱的请求正走第三方端点；关掉开关立刻回到官方模型，不用重启小爱"
             else -> "第三方配置已保存、重定向也已装上；打开开关后需要重启小爱，才会切回第三方模型"
         },
@@ -203,34 +207,20 @@ private fun SystemSection(
     val model = (cfg?.get("model") as? String).orEmpty()
     val endpoint = (cfg?.get("endpointHost") as? String).orEmpty()
 
-    // 开关和上面的信息行进同一组：它是「同一页里的一个可切换项」，
-    // 不该像以前那样裸着浮在卡片外面（那是另一种组件，视觉上对不上）。
-    val rowCount = if (model.isNotEmpty()) 4 else 3
+    // 开关放在这一组最上面：它是主页唯一的写操作，进主页先看到；
+    // 和下面的信息行同组，不再像以前那样裸着浮在卡片外面（那是另一种组件，视觉上对不上）。
+    val hasToggle = model.isNotEmpty()
+    val rowCount = if (hasToggle) 4 else 3
+    val infoBase = if (hasToggle) 1 else 0
     RowGroup {
-        InfoCard(
-            0, rowCount,
-            "当前模型",
-            when {
-                !enabled && model.isNotEmpty() -> "$model（已切回官方）"
-                model.isNotEmpty() -> model
-                else -> "（未配置）"
-            },
-        )
-        InfoCard(1, rowCount, "端点", endpoint.ifEmpty { "（未配置）" })
-        InfoCard(
-            2, rowCount,
-            "MCP",
-            if (s.prefsWritable) "端口 ${s.port} · 可写" else "端口 ${s.port} · 不可写",
-        )
         // 一键切换：改的是配置里的 enabled，每条请求现读；hook 始终装着，
         // 关掉时 safeOverride 返回 null → 走官方模型。
         // 实测只有「关」方向同进程内立即生效，「开」方向要重启小爱（见 docs/v1.0.md §4.3），
         // 所以这里按实测写文案，不承诺做不到的事。
-        if (model.isNotEmpty()) {
+        if (hasToggle) {
             ToggleCard(
-                index = 3,
+                index = 0,
                 count = rowCount,
-                icon = XiaoiIcons.Psychology,
                 title = "使用第三方模型",
                 subtitle = "关闭立刻回到官方模型；再打开需重启小爱生效",
                 checked = enabled,
@@ -243,8 +233,8 @@ private fun SystemSection(
                         if (err == null) {
                             enabled = on
                             onMessage(
-                                if (on) "已切回第三方模型，重启小爱后生效"
-                                else "已切回官方模型，立即生效",
+                                if (on) "已开启，重启小爱生效"
+                                else "已关闭，立即生效",
                             )
                         } else {
                             onMessage("切换失败：$err")
@@ -253,11 +243,25 @@ private fun SystemSection(
                 },
             )
         }
+        InfoCard(
+            infoBase, rowCount,
+            "当前模型",
+            when {
+                !enabled && model.isNotEmpty() -> "$model（已切回官方）"
+                model.isNotEmpty() -> model
+                else -> "（未配置）"
+            },
+        )
+        InfoCard(infoBase + 1, rowCount, "端点", endpoint.ifEmpty { "（未配置）" })
+        InfoCard(
+            infoBase + 2, rowCount,
+            "MCP",
+            if (s.prefsWritable) "端口 ${s.port} · 可写" else "端口 ${s.port} · 不可写",
+        )
     }
 
-    // 调用量：三方 / 官方分开。
-    // 第三方 = local（我们挂到的 usage，按「当时是否启用第三方」分桶）；
-    // 官方 = official（同上，走官方模型时的 usage）；没有真数时回落账本差值估算。
+    // 调用量：第三方 / 路由（官方）分开，取落盘聚合的 bySource；
+    // 第一次还没拉过上游账本时，官方模型回落到账本差值估算。
     val localTokens = localTotal(usage)
     val localCalls = localCalls(usage)
     val officialTokens = officialTotal(usage)
@@ -283,43 +287,41 @@ private fun SystemSection(
         )
     }
 
-    Spacer(Modifier.size(4.dp))
-    Button(onClick = onOpenEnhance, modifier = Modifier.fillMaxWidth()) {
-        Text(if (enabled) "去增强页修改" else "去增强页开启第三方模型")
-    }
 }
 
-/** 某个来源的 token 总数（`local` 第三方 / `official` 官方）。 */
-private fun bucketTotal(usage: Map<*, *>?, bucket: String): Long {
-    val rows = usage?.get(bucket) as? List<*> ?: return 0L
+/** 某个来源的 token 总数：bySource 的 local（第三方）/ router（路由/官方）。 */
+private fun sourceTotal(usage: Map<*, *>?, source: String): Long {
+    val rows = usage?.get("bySource") as? List<*> ?: return 0L
     var total = 0L
     rows.forEach { row ->
         val m = row as? Map<*, *> ?: return@forEach
-        total += (m["promptTokens"] as? Number)?.toLong() ?: 0L
-        total += (m["completionTokens"] as? Number)?.toLong() ?: 0L
-        total += (m["reasoningTokens"] as? Number)?.toLong() ?: 0L
+        if ((m["source"] as? String) != source) return@forEach
+        total += (m["prompt"] as? Number)?.toLong() ?: 0L
+        total += (m["completion"] as? Number)?.toLong() ?: 0L
+        total += (m["reasoning"] as? Number)?.toLong() ?: 0L
     }
     return total
 }
 
 /** 某个来源的调用次数。 */
-private fun bucketCalls(usage: Map<*, *>?, bucket: String): Long {
-    val rows = usage?.get(bucket) as? List<*> ?: return 0L
+private fun sourceCalls(usage: Map<*, *>?, source: String): Long {
+    val rows = usage?.get("bySource") as? List<*> ?: return 0L
     var calls = 0L
     rows.forEach { row ->
         val m = row as? Map<*, *> ?: return@forEach
+        if ((m["source"] as? String) != source) return@forEach
         calls += (m["calls"] as? Number)?.toLong() ?: 0L
     }
     return calls
 }
 
-private fun localTotal(usage: Map<*, *>?): Long = bucketTotal(usage, "local")
+private fun localTotal(usage: Map<*, *>?): Long = sourceTotal(usage, "local")
 
-private fun localCalls(usage: Map<*, *>?): Long = bucketCalls(usage, "local")
+private fun localCalls(usage: Map<*, *>?): Long = sourceCalls(usage, "local")
 
-private fun officialTotal(usage: Map<*, *>?): Long = bucketTotal(usage, "official")
+private fun officialTotal(usage: Map<*, *>?): Long = sourceTotal(usage, "router")
 
-private fun officialCalls(usage: Map<*, *>?): Long = bucketCalls(usage, "official")
+private fun officialCalls(usage: Map<*, *>?): Long = sourceCalls(usage, "router")
 
 // ---------------------------------------------------------------- 板块二：GitHub
 

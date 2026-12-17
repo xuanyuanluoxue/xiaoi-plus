@@ -1,7 +1,7 @@
 # 路线图
 
-> 更新 2026-12-15 · 分支 `feat/sdk-xiaoi`
-> 当前发布 **APK 1.0.8-20261215（versionCode 17）+ SDK 0.6.0**。
+> 更新 2026-12-18 · 分支 `feat/sdk-xiaoi`
+> 当前发布 **APK 1.0.9-20261218（versionCode 18）+ SDK 0.6.0**。
 > 「已验证」必须附证据文件；没验的写进「未验证」。
 
 ## 现在能做什么
@@ -10,7 +10,7 @@
 |---|---|---|
 | 模型重定向（端点 / Key / 模型） | 已发布 | `docs/v0.1`、`docs/v0.4` |
 | 图片理解 / 请求头标识 / 提示词注入（含占位符） | 已发布 | `docs/v0.2`–`v0.4` |
-| MCP 8771：6 只读 + 4 完整档工具（含 `xiaoai_test_model`、`xiaoai_island`） | 已发布（1.0.8 起共 10 个） | `docs/v0.3`、`docs/bridge.md` |
+| MCP 8771：6 只读 + 5 完整档工具（含 `xiaoai_records`、`xiaoai_test_model`、`xiaoai_island`） | 已发布（1.0.9 起共 11 个） | `docs/v0.3`、`docs/bridge.md` |
 | 单文件配置 + 两步确认写 + 热更新 | 已发布（1.0.2 起） | `docs/release-1.0.2.md` |
 | 未适配版本手动安装、数据导出 | 已发布（1.0.1 起） | `docs/release-1.0.1.md` |
 | 主页三板块 / 关于页四行版本 | **本版新增** | `docs/v1.0.md` §4.4 |
@@ -20,15 +20,16 @@
 | 预测性返回 + 下拉刷新（M3 Expressive） | **1.0.5-20261214 新增** | `docs/ui.md`、`docs/v1.0.md` §4.5 |
 | 超级岛（`xiaoai_island`）+ 超级岛测试页 | **1.0.8 新增** | `docs/super-island.md` |
 | 模型测试页 / 轩图标 | **1.0.8 新增** | `docs/release-1.0.8.md` |
+| 记录持久化（日志 / 用量 / 统计 / 导出）+ 用量与日志页可视化 | **1.0.9 新增** | `docs/records.md` |
+| 设置页并入配置（Root 检查行）、超级岛反馈与轻通知、界面统一 | **1.0.9 新增** | `docs/ui.md`、`docs/super-island.md` |
 
 ## 下一版发布前必须解决
 
 | 优先级 | 事项 | 现状 |
 |---|---|---|
 | P0 | 开关「开」方向为什么不热生效 | 改配置后同进程内三条消息都无 `生效` 日志；重启小爱后立刻生效。倾向「客户端缓存了配置」，需定位到具体缓存点 |
-| P0 | `official` 桶的语义 | 记到的是路由层 `qwen35_9B_fast-miclaw-pd`。要么改名（路由层用量），要么只保留 `officialDeltaEstimate` 兜底 |
 | P1 | 头像缓存文件名 | `safeName` 让中文名退化成 `____`，多贡献者会互相覆盖；改成哈希前缀（顺带解决长度上限） |
-| P2 | `Root 权限` 页在 KernelSU 显示未授权 | 影响「重启超级小爱」按钮可用性，需按管理器（KernelSU / APatch / Magisk）分别探测 |
+| P2 | KernelSU 下 `su` 授权判定 | 1.0.9 已把入口并入配置页一行并显示失败原因；仍需按管理器（KernelSU / APatch / Magisk）分别验证 |
 | P2 | 老版本（8.2.65 / 70 / 81）的用量采集 | 同一套形状是否成立未验证 |
 | P2 | 令牌两个动作 / 输入框组件 | `AssistChip` → 官方 XS `Button`；`OutlinedTextField` → `OutlinedSecureTextField` |
 
@@ -66,3 +67,4 @@
 | 1.0.6-20261214 | 关于页「支持」二级页（三渠道；GitHub 那行是死链） | [release-1.0.6](release-1.0.6.md) |
 | 1.0.7-20261214 | 去掉 GitHub 赞助行，支持页只剩爱发电 + 微信收款码 | [release-1.0.7](release-1.0.7.md) |
 | 1.0.8-20261215 | 超级岛进内核与 MCP、模型测试页、超级岛测试页、轩图标 | [release-1.0.8](release-1.0.8.md) |
+| 1.0.9-20261218 | 记录持久化（R1–R4）、用量/日志页增强、设置页并入配置、超级岛反馈与轻通知 | [release-1.0.9](release-1.0.9.md) |

@@ -111,6 +111,32 @@ public final class Contract {
     public static final int LOGS_LIMIT_MAX = 300;
     /** 进程内日志环形缓冲容量。 */
     public static final int LOGS_CAPACITY = 300;
+    /** 历史日志默认查询天数。 */
+    public static final int LOGS_SAVED_DAYS_DEFAULT = 7;
+    /** 历史日志查询天数上限。 */
+    public static final int LOGS_SAVED_DAYS_MAX = 90;
+    /** 单条日志消息落盘前的字符上限。 */
+    public static final int LOG_MSG_MAX_CHARS = 1024;
+    /** 记录 schema 版本。 */
+    public static final int RECORD_SCHEMA = 1;
+    /** 日志保留天数默认值。 */
+    public static final int RECORDS_LOGS_DAYS_DEFAULT = 7;
+    /** 日志总字节上限默认值（2 MB）。 */
+    public static final long RECORDS_LOGS_MAX_BYTES_DEFAULT = 2L * 1024L * 1024L;
+    /** 用量明细保留天数默认值。 */
+    public static final int RECORDS_USAGE_DAYS_DEFAULT = 90;
+    /** 用量明细保留天数上限。 */
+    public static final int RECORDS_USAGE_DAYS_MAX = 366;
+    /** 用量明细总行数上限默认值。 */
+    public static final int RECORDS_USAGE_ROWS_MAX_DEFAULT = 20000;
+    /** 日汇总归档保留天数默认值。 */
+    public static final int RECORDS_DAILY_DAYS_DEFAULT = 366;
+    /** 上游账本快照保留天数默认值。 */
+    public static final int RECORDS_UPSTREAM_DAYS_DEFAULT = 90;
+    /** 上游账本快照行数上限默认值。 */
+    public static final int RECORDS_UPSTREAM_ROWS_MAX_DEFAULT = 2000;
+    /** MCP 调用统计保留天数默认值。 */
+    public static final int RECORDS_STATS_DAYS_DEFAULT = 120;
     /** 用量统计默认天数。 */
     public static final int STATS_DAYS_DEFAULT = 7;
     /** 用量统计天数上限。 */
