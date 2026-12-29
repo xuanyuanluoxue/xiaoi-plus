@@ -94,6 +94,72 @@ pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeClassFor(
     to_jstring(&mut env, name)
 }
 
+/// `nativeConfigTargetCount(versionName: String): Int`
+///
+/// 模型配置目标数量；旧版约定下为 1，8.4.x 为 2（ModelConfig + n9.a）。
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeConfigTargetCount(
+    mut env: JNIEnv,
+    _class: JClass,
+    version: JString,
+) -> jint {
+    profile(&mut env, &version)
+        .map(|p| p.config_target_count() as jint)
+        .unwrap_or(0)
+}
+
+/// `nativeConfigTargetClass(versionName: String, index: Int): String`
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeConfigTargetClass(
+    mut env: JNIEnv,
+    _class: JClass,
+    version: JString,
+    index: jint,
+) -> jstring {
+    let name = if index < 0 {
+        ""
+    } else {
+        profile(&mut env, &version)
+            .map(|p| p.config_target_class(index as usize))
+            .unwrap_or("")
+    };
+    to_jstring(&mut env, name)
+}
+
+/// `nativeConfigTargetMethod(versionName: String, index: Int, kind: Int): String`
+///
+/// kind: 0=baseUrl, 1=apiKey, 2=model, 3=providerId。
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeConfigTargetMethod(
+    mut env: JNIEnv,
+    _class: JClass,
+    version: JString,
+    index: jint,
+    kind: jint,
+) -> jstring {
+    let name = if index < 0 || kind < 0 {
+        ""
+    } else {
+        profile(&mut env, &version)
+            .map(|p| p.config_target_method(index as usize, kind as usize))
+            .unwrap_or("")
+    };
+    to_jstring(&mut env, name)
+}
+
+/// `nativeVisionMethod(versionName: String): String`
+#[no_mangle]
+pub extern "system" fn Java_plus_xiaoi_sdk_kernel_XiaoiCore_nativeVisionMethod(
+    mut env: JNIEnv,
+    _class: JClass,
+    version: JString,
+) -> jstring {
+    let name = profile(&mut env, &version)
+        .map(|p| p.vision_method())
+        .unwrap_or("");
+    to_jstring(&mut env, name)
+}
+
 /// `nativeEnsureVersion(versionName: String): String`
 ///
 /// 返回「用于匹配的版本名」：精确命中则回原值，宽松命中回表中的版本名，
@@ -586,5 +652,7 @@ mod tests {
     fn prompt_exits_are_reachable() {
         let p = xiaoi_core::match_exact("8.2.81.10409").unwrap();
         assert_eq!(p.prompt_exits().len(), 4);
+        let m = xiaoi_core::match_exact("8.4.30.1022").unwrap();
+        assert_eq!(m.prompt_exits().len(), 2);
     }
 }

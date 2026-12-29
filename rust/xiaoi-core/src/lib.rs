@@ -64,7 +64,7 @@ mod tests {
         // 编译期验证 re-export 正确
         assert!(is_supported("8.2.81.10409"));
         assert!(is_active(true, Some("https://x"), Some("m")));
-        assert_eq!(known().len(), 4);
+        assert_eq!(known().len(), 5);
         assert!(Slot::from_index(0).is_some());
         assert_eq!(major_minor("8.2.81.10409"), "8.2.81");
     }

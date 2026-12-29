@@ -66,7 +66,7 @@ fun AboutScreen(
     }
     val supported = remember(installedVersion, supportedList) {
         installedVersion.isNotEmpty() &&
-            runCatching { XiaoiCore.safeIsSupported(installedVersion) }.getOrDefault(false)
+            runCatching { XiaoiCore.safeMatches(installedVersion) }.getOrDefault(false)
     }
     val token = prefs?.getString(ModelPreferences.TOKEN, "").orEmpty()
     val scope = rememberCoroutineScope()

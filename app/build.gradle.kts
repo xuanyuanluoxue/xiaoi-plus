@@ -27,11 +27,12 @@ android {
         applicationId = "plus.xiaoi.module"
         minSdk = 26
         targetSdk = 34
-        // 1.0.9-20261218 发布版（记录持久化 + 用量可视化 + 日志页增强）。
+        // 1.0.10-20261226 发布版（适配小爱 8.4.30.1022 + 类名指纹版本检测 + 宽松版本匹配）。
         // versionCode 必须单调递增：13 / 14 已随 1.0.6 / 1.0.7 发布，15 / 16 是开发期装机号，
-        // 17 已随 1.0.8 发布；退回会让 `install -r` 直接撞 INSTALL_FAILED_VERSION_DOWNGRADE。
-        versionCode = 18
-        versionName = "1.0.9-20261218"
+        // 17 已随 1.0.8 发布，18 已随 1.0.9 发布；退回会让 `install -r` 撞
+        // INSTALL_FAILED_VERSION_DOWNGRADE。
+        versionCode = 19
+        versionName = "1.0.10-20261226"
     }
 
     buildFeatures {

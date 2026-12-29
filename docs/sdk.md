@@ -1,9 +1,10 @@
 # SDK 使用手册
 
-> 对应 `0.6.0`（当前发布）。
+> 对应 `0.7.0`（当前发布）。
 > 版本沿革：0.3.0 起有 `HostTools` / 工具档位 / `toolPayload()` / `ToolCatalog`；
 > 0.4.0 起配置落到小爱侧单文件 `config.json`；0.5.0 起 `sdk-server` 单独发布；
-> 0.6.0 新增 `UsageRecord` / `UsageLedger` / `UsageProbe` 与 `HostTools.usage()`。
+> 0.6.0 新增 `UsageRecord` / `UsageLedger` / `UsageProbe` 与 `HostTools.usage()`；
+> 0.7.0 内核版本表支持多配置目标（8.4.x）与按版本的 getter/视觉方法名，`XiaoiCore` 新增对应 JNI 包装与 `safeMatches()`。
 
 五个可发布模块，全部 **Apache-2.0**；除 `sdk-native` 是 AAR（里面装 `.so`）外都是纯 JVM：
 

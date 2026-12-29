@@ -1,7 +1,7 @@
 # 内核集成记录（Rust ↔ JNI）
 
 > 起点 2026-12-11（REDMI K90 Ultra / 小爱 8.2.81.10409 / Vector v2.2）；
-> 0.4.0 起内核搬进 `sdk-native`，当前 `sdkVersion 0.6.0`、内核 `0.2.0`。
+> 0.4.0 起内核搬进 `sdk-native`，当前 `sdkVersion 0.7.0`、内核 `0.2.0`。
 
 ## 为什么用 Rust，以及边界在哪
 
@@ -44,7 +44,7 @@ Java 侧 `plus.xiaoi.sdk.kernel.XiaoiCore`（`:sdk-native`）只做三件事：�
 
 ### 两套版本号
 
-`sdkVersion`（0.6.0）是**唯一对外版本**；内核 crate 版本（`rust/Cargo.toml`，0.2.0）不对外，
+`sdkVersion`（0.7.0）是**唯一对外版本**；内核 crate 版本（`rust/Cargo.toml`，0.2.0）不对外，
 只出现在日志与关于页的诊断信息里。`.so` 随 APK 打包，不存在「旧库配新 Java」的错配窗口，
 所以给内核补能力不必每次起新号（2026-12 的 `island` 模块就是这么加的）。
 

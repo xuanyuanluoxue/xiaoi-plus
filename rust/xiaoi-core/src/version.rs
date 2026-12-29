@@ -55,6 +55,21 @@ impl Slot {
     }
 }
 
+/// 模型配置对象上的一个可 hook 目标：类名 + 四个 getter 的方法名。
+///
+/// 混淆版本里 getter 名字会变（8.2.x 是 getBaseUrl/getApiKey/getModel，
+/// 8.4.x 解析后的 n9.a 是 d/c/i），所以方法名和类名一样属于版本表，
+/// 不能散落在 Java 侧。声明 `config_targets` 为空时回退到旧约定：
+/// `names[Config]` + getBaseUrl/getApiKey/getModel/getModelProviderId。
+#[derive(Debug, Clone, Copy)]
+pub struct ConfigTarget {
+    pub class: &'static str,
+    pub base_url: &'static str,
+    pub api_key: &'static str,
+    pub model: &'static str,
+    pub provider_id: &'static str,
+}
+
 /// 单个版本的完整映射。不可变。
 #[derive(Debug, Clone, Copy)]
 pub struct Profile {
@@ -66,6 +81,10 @@ pub struct Profile {
     names: [&'static str; Slot::COUNT],
     /// 系统提示词的注入出口（类名, 方法名）。按顺序尝试，缺失的跳过。
     prompt_exits: &'static [(&'static str, &'static str)],
+    /// 模型配置目标；空表示按旧约定使用 names[Config] 与默认 getter 名。
+    config_targets: &'static [ConfigTarget],
+    /// 视觉开关方法名；旧版是 getSupportsVision，8.4.x 是 d。
+    vision_method: &'static str,
 }
 
 /// 系统提示词出口：配置对象 getter / AgentDefinition getter / facade 解析值 / 短名实现。
@@ -76,6 +95,31 @@ const PROMPT_EXITS: &[(&str, &str)] = &[
     ("com.aios.osbot.agent.unified.AgentDefinition", "getSystemPrompt"),
     ("com.aios.osbot.facade.b$a", "getResolvedSystemPrompt"),
     ("rj.d0", "getResolvedSystemPrompt"),
+];
+
+/// 8.4.x 提示词出口：解析后的配置对象 n9.a#o() + AgentDefinition getter/字段。
+/// （8.4.30.1022 方法表里已没有 b$a / rj.d0 的 getResolvedSystemPrompt。）
+const MODERN_PROMPT_EXITS: &[(&str, &str)] = &[
+    ("n9.a", "o"),
+    ("com.aios.osbot.agent.unified.AgentDefinition", "getSystemPrompt"),
+];
+
+/// 8.4.x 模型配置：router 未混淆 ModelConfig（解析前）与解析后的 n9.a 都要挂。
+const CONFIG_8_4: &[ConfigTarget] = &[
+    ConfigTarget {
+        class: "com.aios.osbot.llm.router.ModelConfig",
+        base_url: "getBaseUrl",
+        api_key: "getApiKey",
+        model: "getModelName",
+        provider_id: "getModelProviderId",
+    },
+    ConfigTarget {
+        class: "n9.a",
+        base_url: "d",
+        api_key: "c",
+        model: "i",
+        provider_id: "j",
+    },
 ];
 
 impl Profile {
@@ -89,12 +133,88 @@ impl Profile {
             verified,
             names,
             prompt_exits: PROMPT_EXITS,
+            config_targets: &[],
+            vision_method: "getSupportsVision",
+        }
+    }
+
+    /// 8.4.x 新形态：配置目标、视觉方法名与提示词出口都按版本表声明。
+    const fn modern(
+        version_name: &'static str,
+        verified: &'static str,
+        names: [&'static str; Slot::COUNT],
+        prompt_exits: &'static [(&'static str, &'static str)],
+        config_targets: &'static [ConfigTarget],
+        vision_method: &'static str,
+    ) -> Self {
+        Profile {
+            version_name,
+            verified,
+            names,
+            prompt_exits,
+            config_targets,
+            vision_method,
         }
     }
 
     /// 系统提示词注入出口列表。
     pub fn prompt_exits(&self) -> &'static [(&'static str, &'static str)] {
         self.prompt_exits
+    }
+
+    /// 需要挂的模型配置目标数量（旧版约定下为 1）。
+    pub fn config_target_count(&self) -> usize {
+        if self.config_targets.is_empty() {
+            1
+        } else {
+            self.config_targets.len()
+        }
+    }
+
+    /// 第 index 个模型配置目标的类名；越界返回空串。
+    pub fn config_target_class(&self, index: usize) -> &'static str {
+        if self.config_targets.is_empty() {
+            if index == 0 {
+                self.name_of(Slot::Config)
+            } else {
+                ""
+            }
+        } else {
+            self.config_targets.get(index).map(|c| c.class).unwrap_or("")
+        }
+    }
+
+    /// 第 index 个模型配置目标上某类 getter 的方法名。
+    /// kind: 0=baseUrl, 1=apiKey, 2=model, 3=providerId。
+    pub fn config_target_method(&self, index: usize, kind: usize) -> &'static str {
+        if self.config_targets.is_empty() {
+            if index != 0 {
+                return "";
+            }
+            match kind {
+                0 => "getBaseUrl",
+                1 => "getApiKey",
+                2 => "getModel",
+                3 => "getModelProviderId",
+                _ => "",
+            }
+        } else {
+            match self.config_targets.get(index) {
+                Some(c) => match kind {
+                    0 => c.base_url,
+                    1 => c.api_key,
+                    2 => c.model,
+                    3 => c.provider_id,
+                    _ => "",
+                },
+                None => "",
+            }
+        }
+    }
+
+    /// 视觉开关的方法名。
+    pub fn vision_method(&self) -> &'static str {
+        self.vision_method
     }
 
     /// 取某个槽位在此版本里的混淆名；未知返回空串。
@@ -184,6 +304,28 @@ const KNOWN: &[Profile] = &[
             "com.aios.osbot.external.CliCommandService",
         ],
     ),
+    // 2026-12-26 静态核对：8.4.30.1022（从 xiaoi-plus 逆向的类表）。
+    // 8.4.x 配置链拆成两段：router.ModelConfig（未混淆，解析前）与解析后的
+    // n9.a（getter 为 d/c/i/j，systemPrompt 为 o()）。视觉 n9.f#d()，
+    // 请求构造 l9.g#x / l9.h#B / l9.b#s，客户端 l9.g/l9.h/l9.b/p9.i#a。
+    // 提示词出口已没有 getResolvedSystemPrompt，改挂 n9.a#o()。
+    Profile::modern(
+        "8.4.30.1022",
+        "模型重定向 / 视觉开关 / 请求头标识 / 系统提示词（8.4.30.1022 静态核对）",
+        [
+            "com.aios.osbot.llm.router.ModelConfig",
+            "n9.a#o",
+            "n9.f",
+            "l9.g",
+            "l9.g",
+            "com.aios.osbot.facade.OsbotFacadeImpl",
+            "com.aios.osbot.agent.unified.AgentDefinition",
+            "com.aios.osbot.external.CliCommandService",
+        ],
+        MODERN_PROMPT_EXITS,
+        CONFIG_8_4,
+        "d",
+    ),
 ];
 
 /// 最新一条已适配版本。未适配的新版本可以拿它当「手动模式」的兜底映射。
@@ -255,10 +397,44 @@ mod tests {
     }
 
     #[test]
-    fn config_slot_is_sm_a_across_versions() {
+    fn config_slot_is_sm_a_across_legacy_versions() {
         for p in known() {
-            assert_eq!(p.name_of(Slot::Config), "sm.a", "{}", p.version_name);
+            if p.version_name.starts_with("8.2.") {
+                assert_eq!(p.name_of(Slot::Config), "sm.a", "{}", p.version_name);
+            }
         }
+    }
+
+    #[test]
+    fn modern_8430_config_targets_are_declared() {
+        let p = match_exact("8.4.30.1022").expect("8.4.30.1022 必须在映射表里");
+        assert_eq!(p.config_target_count(), 2);
+        assert_eq!(p.config_target_class(0), "com.aios.osbot.llm.router.ModelConfig");
+        assert_eq!(p.config_target_method(0, 0), "getBaseUrl");
+        assert_eq!(p.config_target_method(0, 2), "getModelName");
+        assert_eq!(p.config_target_class(1), "n9.a");
+        assert_eq!(p.config_target_method(1, 0), "d");
+        assert_eq!(p.config_target_method(1, 1), "c");
+        assert_eq!(p.config_target_method(1, 2), "i");
+        assert_eq!(p.config_target_method(1, 3), "j");
+        assert_eq!(p.vision_method(), "d");
+        assert_eq!(p.prompt_exits().len(), 2);
+        assert_eq!(p.prompt_exits()[0], ("n9.a", "o"));
+        assert_eq!(p.config_target_class(9), "");
+        assert!(!is_supported("8.4.30.1023"));
+        assert!(match_major_minor("8.4.30.1023").is_some());
+    }
+
+    #[test]
+    fn legacy_versions_keep_default_config_target_contract() {
+        let p = match_exact("8.2.90.11316").unwrap();
+        assert_eq!(p.config_target_count(), 1);
+        assert_eq!(p.config_target_class(0), "sm.a");
+        assert_eq!(p.config_target_method(0, 0), "getBaseUrl");
+        assert_eq!(p.config_target_method(0, 1), "getApiKey");
+        assert_eq!(p.config_target_method(0, 2), "getModel");
+        assert_eq!(p.config_target_method(0, 3), "getModelProviderId");
+        assert_eq!(p.vision_method(), "getSupportsVision");
     }
 
     #[test]
@@ -272,8 +448,8 @@ mod tests {
     #[test]
     fn newest_is_last_profile() {
         let n = newest().expect("至少有一条");
-        assert_eq!(n.version_name, "8.2.90.11316");
-        assert_eq!(n.name_of(Slot::Config), "sm.a");
+        assert_eq!(n.version_name, "8.4.30.1022");
+        assert_eq!(n.name_of(Slot::Config), "com.aios.osbot.llm.router.ModelConfig");
     }
     #[test]
     fn every_profile_has_prompt_exits() {

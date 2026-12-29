@@ -116,7 +116,7 @@ adb -s <dev> logcat -d -s "xiaoi+:*"
 - MCP：`adb forward tcp:18771 tcp:8771`，`POST http://127.0.0.1:18771/mcp?profile=full`，
   `Authorization: Bearer <token>`（令牌在设备 `/data/data/com.miui.voiceassist/files/xiaoi-plus/config.json`
   的 `bridge.token`，同时以 App prefs 为准）
-- 单测：`bash -lc "cd /mnt/c/code/Android/xiaoi-sdk && bash tests/run.sh"`
+- 单测：`bash -lc "cd /mnt/c/code/Android/xiaoi-plus && bash tests/run.sh"`
 - **输入中文必须用 ADB 键盘**，用完切回微信输入法：
   `settings put secure default_input_method com.android.adbkeyboard/.AdbIME` →
   `am broadcast -a ADB_INPUT_TEXT --es msg '…'` →

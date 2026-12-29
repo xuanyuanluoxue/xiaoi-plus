@@ -100,14 +100,32 @@ import plus.xiaoi.module.ui.theme.XiaoiTheme
  */
 class MainActivity : ComponentActivity() {
 
+    // 从后台回到前台时递增，Compose 侧并进 reloadKey 触发一次重新拉取 MCP 状态。
+    // 页面常驻不重建（预测性返回要能看见上一级），所以离开再回来时如果不主动刷新，
+    // 主页会一直显示离开前的旧快照（踩过：小爱侧 hook 已装好，App 仍显示「模型重定向未安装」）。
+    private var foregroundTick by mutableIntStateOf(0)
+    private var firstResume = true
+
+    override fun onResume() {
+        super.onResume()
+        // 首次 onResume 紧随 onCreate：首屏加载已经在 LaunchedEffect 里做过了，
+        // 这里跳过，避免开局连打两次 MCP。
+        if (firstResume) {
+            firstResume = false
+        } else {
+            foregroundTick++
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             XiaoiTheme {
+                val fg = foregroundTick
                 // 模块配置读不到也照样进主界面：主页会显示「不可运行 + 原因」，
                 // 其余页面（版本、适配列表）仍可查看。
-                XiaoiApp((application as ModuleApplication).preferences)
+                XiaoiApp((application as ModuleApplication).preferences, fg)
             }
         }
     }
@@ -172,8 +190,9 @@ private fun enterProgress(p: Float): Float =
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun XiaoiApp(prefs: SharedPreferences?) {
+private fun XiaoiApp(prefs: SharedPreferences?, foregroundTick: Int = 0) {
     val pages = Dest.entries
+    // 每次回到前台都重新拉一次各页快照：点底栏切页不重建页面，不刷新就会留着旧状态。
     // 当前选中页：底栏点击后立刻生效（官方导航栏示例的 selectedItem 模式）。
     // 状态只在 graphicsLayer / 点击回调里读，避免切页时把整棵子树重组。
     val selected = rememberSaveable { mutableIntStateOf(0) }
@@ -183,6 +202,9 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
     val tabProgress = remember { Animatable(1f) }
     var detail by remember { mutableStateOf<Detail?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    // 回到前台（foregroundTick++）与页内主动 reload 一起触发各页重新拉取。
+    // 页面常驻不重建，不刷新就会一直停在离开前的旧快照。
+    val viewReload = reload + foregroundTick
     var confirmRestart by remember { mutableStateOf(false) }
     // 二级页的进退场进度：0 = 完全在位，1 = 完全退出。
     // 用 Animatable 而不是裸 float：手势松手后还要把动画走完（取消回 0、完成到 1），
@@ -479,20 +501,20 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
                                 when (pages[page]) {
                                     Dest.Home -> HomeScreen(
                                         prefs = prefs,
-                                        reloadKey = reload,
+                                        reloadKey = viewReload,
                                         modifier = content,
                                         onMessage = toast,
                                     )
                                     Dest.Enhance -> EnhanceScreen(
                                         prefs = prefs,
-                                        reloadKey = reload,
+                                        reloadKey = viewReload,
                                         onOpen = { detail = it },
                                         modifier = content,
                                         onMessage = toast,
                                     )
                                     Dest.About -> AboutScreen(
                                         prefs = prefs,
-                                        reloadKey = reload,
+                                        reloadKey = viewReload,
                                         modifier = content,
                                         onMessage = toast,
                                         onOpenDetail = { detail = it },
@@ -564,7 +586,7 @@ private fun XiaoiApp(prefs: SharedPreferences?) {
                                     detail = target,
                                     prefs = prefs,
                                     context = context,
-                                    reloadKey = reload,
+                                    reloadKey = viewReload,
                                     modifier = Modifier
                                         .weight(1f)
                                         // 覆盖层铺满全屏，底部安全区得自己让出来

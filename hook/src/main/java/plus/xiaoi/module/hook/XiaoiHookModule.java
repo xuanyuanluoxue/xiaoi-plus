@@ -121,16 +121,31 @@ public final class XiaoiHookModule extends XposedModule {
         for (String raw : list.split(",")) {
             String v = raw.trim();
             if (v.length() == 0) continue;
-            String cls = XiaoiCore.safeClassFor(v, XiaoiCore.SLOT_CONFIG);
-            if (cls.length() == 0) continue;
-            try {
-                Class.forName(cls, false, loader);
-            } catch (Throwable t) {
-                continue; // 这一版的类名不存在 → 不是当前版本
-            }
+            if (!hasAnyConfigTarget(loader, v)) continue; // 这一版的配置类都不存在 → 不是当前版本
             if (newer(v, best)) best = v;
         }
         return best;
+    }
+
+    /**
+     * 某个映射版本的任一配置目标类能否在宿主 ClassLoader 里加载出来。
+     *
+     * <p>8.4.x 同一版本有多个目标（ModelConfig 与 n9.a），只需命中其一；
+     * 旧版只有一个 sm.a。</p>
+     */
+    private static boolean hasAnyConfigTarget(ClassLoader loader, String version) {
+        if (loader == null || version == null) return false;
+        int count = XiaoiCore.safeConfigTargetCount(version);
+        for (int i = 0; i < count; i++) {
+            String cls = XiaoiCore.safeConfigTargetClass(version, i);
+            if (cls.length() == 0) continue;
+            try {
+                Class.forName(cls, false, loader);
+                return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     /** 版本号比较（点分数字，缺位按 0）：a 比 b 新返回 true。 */
@@ -248,13 +263,21 @@ public final class XiaoiHookModule extends XposedModule {
             boolean force = xcfg.forceUnsupported;
 
             String version = XiaoiCore.safeEnsureVersion(installed);
+            if (version.length() > 0 && !hasAnyConfigTarget(param.getClassLoader(), version)) {
+                // 版本号对上了映射，但映射里的配置类在宿主里不存在：说明仅版本号相似、
+                // 混淆名已经变了。不能硬套，交给类名指纹探测重新判定。
+                log(Log.INFO, "版本号 " + installed + " 对应的映射 " + version
+                        + " 配置类不在宿主里，改按类名指纹探测");
+                version = "";
+            }
             if (version.length() == 0) {
                 // 版本号常常读不到（packageReady 太早、ApplicationInfo 已无 versionName 字段）：
                 // 改用类名指纹判定映射表。
                 String probed = probeVersion(param.getClassLoader());
                 if (probed.length() > 0) {
                     version = probed;
-                    log(Log.INFO, "版本号读不到（" + installed + "），按类名指纹判定映射表：" + probed);
+                    log(Log.INFO, "版本号读不到或映射类不匹配（" + installed
+                            + "），按类名指纹判定映射表：" + probed);
                 }
             }
             if (version.length() == 0 && force) {

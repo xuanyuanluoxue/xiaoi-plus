@@ -16,7 +16,7 @@ public final class SdkInfo {
     private SdkInfo() {}
 
     /** SDK 版本，必须与 {@code gradle.properties} 的 {@code sdkVersion} 一致。 */
-    public static final String VERSION = "0.6.0";
+    public static final String VERSION = "0.7.0";
 
     /** 本 SDK 实现的 MCP 协议版本（与 {@link Contract#MCP_PROTOCOL} 同源）。 */
     public static final String MCP_PROTOCOL = Contract.MCP_PROTOCOL;

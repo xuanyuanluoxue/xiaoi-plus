@@ -2,12 +2,12 @@
 
 > 面向改代码的人。这里只写**现在**的分层、不变量与禁区，版本沿革看 `git log` 与 `docs/release-*`。
 > 内容以 `settings.gradle.kts`、各模块 `build.gradle.kts` 与源码为准；当前发布为
-> **APK 1.0.9-20261218（versionCode 18）+ SDK 0.6.0**。
+> **APK 1.0.10-20261226（versionCode 19）+ SDK 0.7.0**。
 
 ## 1. 四条不变量
 
-1. **版本只有一个**：对外版本是 `sdkVersion`（`SdkInfo.VERSION`，当前 `0.6.0`）。协议层 + 内核 +
-   宿主适配层一起发版；APK 的 `versionName` 是壳的版本，独立演进（当前 `1.0.9-20261218`）。
+1. **版本只有一个**：对外版本是 `sdkVersion`（`SdkInfo.VERSION`，当前 `0.7.0`）。协议层 + 内核 +
+   宿主适配层一起发版；APK 的 `versionName` 是壳的版本，独立演进（当前 `1.0.10-20261226`）。
 2. **配置只有一个真相**：`<小爱 filesDir>/xiaoi-plus/config.json`。hook 与小爱同 uid，直接读写。
    例外只有 `bridge` / `token` 两个键——它们存在 App 侧 `SharedPreferences`，
    读取时由 `ConfigChannel.overlay` 覆盖文件值。**通道的开关不能放在通道后面。**
@@ -79,7 +79,7 @@ app        : implementation(sdk-protocol, sdk-client, sdk-native, hook) + Compos
 小爱（com.miui.voiceassist，主进程 + :core + :voice_trigger 各装一次）
 ├─ onModuleLoaded → 从模块 APK 里取 .so，按绝对路径加载
 ├─ onPackageReady  → 定位 dataDir → 读 config.json → 协商 → 启动 MCP → 装 hook
-│   ├─ HookInstaller  三个 getter + 视觉 + 标识 + 提示词出口（原子安装、独立降级）
+│   ├─ HookInstaller  配置目标（每目标三个 getter 原子安装）+ 视觉 + 标识 + 提示词出口（独立降级）
 │   ├─ UsageHook      只读拦下上游 usage → UsageStore
 │   └─ Bridge         127.0.0.1:8771（仅主进程）
 └─ 小爱自己的 LLM 客户端 → 被改写的 BASE_URL / API_KEY / MODEL
@@ -98,7 +98,8 @@ App（plus.xiaoi.module）
 ### 4.1 一次对话
 
 ```
-小爱构建请求 → sm.a#getBaseUrl / getApiKey / getModel
+小爱构建请求 → 8.2.x: sm.a#getBaseUrl/getApiKey/getModel
+                8.4.x: ModelConfig#getModelName + n9.a#d/c/i
                 │ 每次取值都读当前配置：HookInstaller.enabled() + valueFor(slot)
                 ├─ enabled=false → 返回 null → 原样放行（官方模型）
                 └─ enabled=true  → 返回我们的值 → 请求发往第三方
@@ -141,6 +142,7 @@ plus.xiaoi.sdk.kernel.XiaoiCore.nativeVersion()
 | `8.2.70.8421` | `sm.a` | ✅ | ✅ | ✅ | 未验证 | `docs/v0.4` |
 | `8.2.81.10409` | `sm.a` | ✅ | ✅ | ✅ | 未验证 | `docs/v0.4` |
 | `8.2.90.11316` | `sm.a` | ✅ | ✅ | ✅ | ✅（`qm.i.q`） | `docs/v1.0.md` |
+| `8.4.30.1022` | 已挂 3/3（`ModelConfig` + `n9.a`，生效 MODEL） | 已挂（未实测改写） | 已挂（未实测改写） | 已挂出口（未配置） | 已挂 `g#A`/`g#I`（未实测） | `docs/release-1.0.10.md` |
 
 「✅」= 真机看到日志或数据。用量采集是 1.0.5-20261214 才挂上的，老版本是否同构**未验证**。
 
@@ -148,7 +150,7 @@ plus.xiaoi.sdk.kernel.XiaoiCore.nativeVersion()
 
 | 要加什么 | 改哪里 | 别忘 |
 |---|---|---|
-| 新的小爱版本 | `rust/xiaoi-core/src/version.rs` 加一条 `Profile` | `cargo test`；`verified` 只写有证据的能力 |
+| 新的小爱版本 | `rust/xiaoi-core/src/version.rs` 加一条 `Profile`（类名、配置 getter、视觉方法、提示词出口） | `cargo test`；`verified` 只写有证据的能力 |
 | 新的 MCP 工具 | `ToolCatalog`（名字/档位）→ `XiaoiToolSet`（描述/参数/执行）→ `HostTools` → `BridgeRepo` | 协议层不认工具名；写操作走 `WriteGate` |
 | 新的配置键 | `sdk-xiaoi`（字段）→ `ConfigWrite`（白名单 + 档位）→ `XiaoiConfig` | 敏感键要标档位，凭据只给长度 |
 | 新的界面页 | 一级改 `Dest`，二级改 `Detail` | 只用官方组件；数据走 MCP |

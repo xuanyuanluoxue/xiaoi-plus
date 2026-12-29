@@ -198,6 +198,18 @@ public final class XiaoiCore {
     /** 取某版本下某槽位的混淆名；未知返回空串。 */
     private static native String nativeClassFor(String versionName, int slot);
 
+    /** 模型配置目标数量（旧版 1，8.4.x 2）。 */
+    private static native int nativeConfigTargetCount(String versionName);
+
+    /** 第 index 个模型配置目标的类名。 */
+    private static native String nativeConfigTargetClass(String versionName, int index);
+
+    /** getter 方法名；kind: 0=baseUrl 1=apiKey 2=model 3=providerId。 */
+    private static native String nativeConfigTargetMethod(String versionName, int index, int kind);
+
+    /** 视觉开关方法名（旧版 getSupportsVision / 8.4.x d）。 */
+    private static native String nativeVisionMethod(String versionName);
+
     /** 决定是否改写：返回目标值，null 表示不改写。 */
     private static native String nativeOverride(boolean enabled, String configured);
 
@@ -290,6 +302,21 @@ public final class XiaoiCore {
         }
     }
 
+    /**
+     * 版本是否命中映射表：精确命中，或前三段（如 8.4.30.x）宽松命中。
+     *
+     * <p>界面与保存门禁用它判断「版本检测通过」；真正的安装目标仍以宿主里的
+     * 类名指纹为准（见 XiaoiHookModule）。</p>
+     */
+    public static boolean safeMatches(String versionName) {
+        if (!sLoaded || versionName == null) return false;
+        try {
+            return nativeIsSupported(versionName) || safeEnsureVersion(versionName).length() > 0;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public static String safeEnsureVersion(String versionName) {
         if (!sLoaded || versionName == null) return "";
         try {
@@ -307,6 +334,49 @@ public final class XiaoiCore {
             return v == null ? "" : v;
         } catch (Throwable t) {
             return "";
+        }
+    }
+
+    /** 模型配置目标数量；内核不可用返回 0。 */
+    public static int safeConfigTargetCount(String versionName) {
+        if (!sLoaded || versionName == null) return 0;
+        try {
+            return Math.max(0, nativeConfigTargetCount(versionName));
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** 配置目标类名；未知返回空串。 */
+    public static String safeConfigTargetClass(String versionName, int index) {
+        if (!sLoaded || versionName == null) return "";
+        try {
+            String v = nativeConfigTargetClass(versionName, index);
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 配置目标 getter 方法名；未知返回空串。 */
+    public static String safeConfigTargetMethod(String versionName, int index, int kind) {
+        if (!sLoaded || versionName == null) return "";
+        try {
+            String v = nativeConfigTargetMethod(versionName, index, kind);
+            return v == null ? "" : v;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 视觉开关方法名；内核不可用或为空时返回 fallback。 */
+    public static String safeVisionMethod(String versionName, String fallback) {
+        if (!sLoaded || versionName == null) return fallback;
+        try {
+            String v = nativeVisionMethod(versionName);
+            return v == null || v.length() == 0 ? fallback : v;
+        } catch (Throwable t) {
+            return fallback;
         }
     }
 

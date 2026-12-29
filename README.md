@@ -11,7 +11,7 @@
 - **下载**：[Releases](https://github.com/xuanyuanluoxue/xiaoi-plus/releases)
 - **支持**：[爱发电](https://afdian.com/a/chatxavier)，或 App 内「关于 → 支持」（微信收款码）
 
-> 目前只有一台真机在测（Xiaomi M332BF / Android 17 / Vector 2.2 / 小爱 8.2.90.11316），别的机型、别的框架能不能用我没法保证；好用或不好用都欢迎反馈。
+> 目前只有一台真机在测（Xiaomi M332BF / Android 17 / Vector 2.2 / 小爱 8.2.90.11316；8.4.30.1022 映射已加入，待真机验证），别的机型、别的框架能不能用我没法保证；好用或不好用都欢迎反馈。
 
 ---
 
@@ -33,7 +33,7 @@
 
 核心是把小爱的对话请求指到你自己的 OpenAI 兼容端点；其余是附加能力，某一项失败只关掉它自己，不影响重定向。
 
-- **模型重定向**：改写小爱配置类的三个 getter，必须全部装成功才算生效，装不全就整组回滚。
+- **模型重定向**：改写小爱配置类的三个 getter；每个配置目标（8.4.x 为 `ModelConfig` 与 `n9.a`）必须全部装成功才算生效，装不全就整组回滚，目标之间互不拖累。
 - **图片理解**：打开 `vision`，小爱就会认为当前模型支持看图。
 - **请求头标识**：请求带上 `X-Model-Provider-Id: xiaoi-plus`。
 - **提示词注入**：`append`（默认）追加在系统提示词末尾，`replace` 整段替换；支持 `{{date}}`、`{{time}}`、`{{model}}`、`{{device}}` 四个占位符，注入那一刻渲染；注入块带 `<!-- xiaoi-sdk:prompt v1 -->` 标记，重复执行不会叠加。
@@ -102,7 +102,7 @@ app  → sdk-protocol + sdk-client + sdk-native + hook
 
 版本映射、改写决策、提示词和超级岛参数这些纯逻辑都在 Rust 里，用 `cargo test` 验证；Java 只做框架强制要求的部分（`XposedModule` 子类、`hook().intercept()`）。`sdk-protocol` 和 `sdk-client` 是 Apache-2.0 的独立模块，第三方可以只引这两个；其余是 GPL-3.0。
 
-小爱每个版本都会重新混淆，同一个类在不同版本里名字不一样。映射表在 `rust/xiaoi-core/src/version.rs`，加一个版本就是加一条 `Profile`，不用改 Java；版本判定靠类名指纹，不看版本号字符串。
+小爱每个版本都会重新混淆，同一个类在不同版本里名字不一样。映射表（类名、配置 getter 方法名、视觉方法名、提示词出口）在 `rust/xiaoi-core/src/version.rs`，加一个版本就是加一条 `Profile`，不用改 Java；版本判定优先看宿主里的类名指纹，不只看版本号字符串。
 
 ---
 
@@ -134,7 +134,7 @@ Rust 默认不在 PATH 里，Windows 上用 `$env:USERPROFILE\.cargo\bin\cargo.e
 - 端点保存前会预检，连不上给个提醒，但仍允许保存（内网端点和受限网关会误报）。
 - 三个配置 getter 原子安装：要么全装上，要么全回滚；视觉、标识、提示词、用量这些附加能力各自降级，不拖累重定向。
 - 凭据只打长度：日志、`xiaoai_config`、`xiaoai_switch_model` 的预览和审计都不出现密钥明文，端点只打 host。
-- 配置记着目标版本，小爱升级后映射过期就默认拒绝安装（可以手动开「未适配版本手动安装」）。
+- 版本检测按「精确版本 → 前三段宽松匹配 → 宿主类名指纹」进行；完全未知的版本默认拒绝保存与安装，可在高级选项打开「未适配版本手动安装」强行用最新映射尝试。
 - `bridge` / `token` 存在 App 侧的 SharedPreferences 里，MCP 写不了——通道的开关不能放在通道后面。
 - MCP 用 Bearer 令牌，空令牌不启动，只绑 `127.0.0.1`。
 

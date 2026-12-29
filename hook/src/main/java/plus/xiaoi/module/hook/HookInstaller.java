@@ -35,12 +35,8 @@ import plus.xiaoi.sdk.kernel.XiaoiCore;
  */
 final class HookInstaller {
 
-    /** 模型配置对象上的三个 getter；已验证版本里方法名一致，只有类名会变。 */
-    private static final String M_BASE_URL = "getBaseUrl";
-    private static final String M_API_KEY = "getApiKey";
-    private static final String M_MODEL = "getModel";
-    private static final String M_VISION = "getSupportsVision";
-    private static final String M_PROVIDER_ID = "getModelProviderId";
+    /** 旧版约定方法名（版本表未声明时兜底）；8.4.x 的方法名由 内核版本表给出。 */
+    private static final String DEFAULT_VISION_METHOD = "getSupportsVision";
     /**
      * 上游响应里 usage 段的处理入口（8.2.90 实测签名：
      * {@code static access$handleUsage(?, ?, JsonObject, Continuation)}）。
@@ -175,69 +171,94 @@ final class HookInstaller {
             return 0;
         }
 
-        String className = XiaoiCore.safeClassFor(versionName, XiaoiCore.SLOT_CONFIG);
-        if (className.length() == 0) {
-            log(module, "映射表里没有 " + versionName + " 的 CONFIG，不安装");
-            return 0;
-        }
-
-        Class<?> type;
-        try {
-            type = Class.forName(className, false, loader);
-        } catch (Throwable t) {
-            log(module, "找不到配置类 " + className + "（版本映射可能过期）：" + t);
-            return 0;
-        }
-
         AtomicBoolean ready = new AtomicBoolean(false);
         List<HookHandle> handles = new ArrayList<HookHandle>();
-        try {
-            String[] getters = {M_BASE_URL, M_API_KEY, M_MODEL};
-            for (int i = 0; i < getters.length; i++) {
-                Method m = type.getMethod(getters[i]);
-                if (m.getReturnType() != String.class) {
-                    throw new IllegalArgumentException(getters[i] + " 返回类型不是 String");
-                }
-                final int slot = i;
-
-                handles.add(module.hook(m).intercept(chain -> {
-                    if (!ready.get()) {
-                        return chain.proceed();
-                    }
-                    // 判断交给 Rust：空值 / 暂停态都返回 null，表示「不覆盖」
-                    // 每次取值都读当前配置：switch_model 热切换后无需重启小爱
-                    String applied = XiaoiCore.safeOverride(enabled(), valueFor(slot));
-                    if (applied == null) {
-                        return chain.proceed();
-                    }
-                    noteApplied(module, slot, applied);
-                    return applied;
-                }));
-            }
-            // 三个都装好之后才允许改写，保证原子性。
-            ready.set(true);
-        } catch (Throwable t) {
-            for (HookHandle handle : handles) {
-                try {
-                    handle.unhook();
-                } catch (Throwable ignored) {
-                    // 卸不掉也不影响：ready 一直是 false，hook 不会改写任何东西
-                }
-            }
-            log(module, "核心 hook 安装失败已回滚（" + handles.size() + " 个已卸载）：" + t);
+        List<String> configClasses = new ArrayList<String>();
+        int targetCount = XiaoiCore.safeConfigTargetCount(versionName);
+        if (targetCount <= 0) {
+            log(module, "映射表里没有 " + versionName + " 的配置目标，不安装");
             return 0;
         }
+        // 一个版本可能有多个配置目标（8.4.x：解析前的 ModelConfig 与解析后的 n9.a）。
+        // 每个目标内部三个 getter 必须原子装上；某个目标失败只卸载它自己，不影响其它目标。
+        for (int t = 0; t < targetCount; t++) {
+            String className = XiaoiCore.safeConfigTargetClass(versionName, t);
+            if (className.length() == 0) {
+                continue;
+            }
+            String[] getters = {
+                    XiaoiCore.safeConfigTargetMethod(versionName, t, 0),
+                    XiaoiCore.safeConfigTargetMethod(versionName, t, 1),
+                    XiaoiCore.safeConfigTargetMethod(versionName, t, 2),
+            };
+            if (getters[0].length() == 0 || getters[1].length() == 0 || getters[2].length() == 0) {
+                log(module, "配置目标 " + className + " 的方法映射不完整，跳过");
+                continue;
+            }
+            Class<?> type;
+            try {
+                type = Class.forName(className, false, loader);
+            } catch (Throwable t1) {
+                log(module, "找不到配置类 " + className + "（版本映射可能过期）：" + t1);
+                continue;
+            }
+            List<HookHandle> targetHandles = new ArrayList<HookHandle>();
+            try {
+                for (int i = 0; i < getters.length; i++) {
+                    Method m = findStringMethod(type, getters[i]);
+                    if (m == null) {
+                        throw new IllegalArgumentException(className + "#" + getters[i]
+                                + " 不存在或返回类型不是 String");
+                    }
+                    final int slot = i;
+                    targetHandles.add(module.hook(m).intercept(chain -> {
+                        if (!ready.get()) {
+                            return chain.proceed();
+                        }
+                        // 判断交给 Rust：空值 / 暂停态都返回 null，表示「不覆盖」
+                        // 每次取值都读当前配置：switch_model 热切换后无需重启小爱
+                        String applied = XiaoiCore.safeOverride(enabled(), valueFor(slot));
+                        if (applied == null) {
+                            return chain.proceed();
+                        }
+                        noteApplied(module, slot, applied);
+                        return applied;
+                    }));
+                }
+                handles.addAll(targetHandles);
+                configClasses.add(className);
+                log(module, "配置目标已挂钩 " + className + "（"
+                        + getters[0] + "/" + getters[1] + "/" + getters[2] + "）");
+            } catch (Throwable t2) {
+                for (HookHandle handle : targetHandles) {
+                    try {
+                        handle.unhook();
+                    } catch (Throwable ignored) {
+                        // 卸不掉也不影响：ready 还没置位
+                    }
+                }
+                log(module, "配置目标 " + className + " 安装失败已回滚（"
+                        + targetHandles.size() + " 个已卸载）：" + t2);
+            }
+        }
+        if (configClasses.isEmpty()) {
+            log(module, "核心 hook 安装失败：没有可用的配置目标（版本 " + versionName + "）");
+            return 0;
+        }
+        // 至少一个配置目标完整装好之后才允许改写，保证原子性。
+        ready.set(true);
 
         // 附加能力：各自独立，失败只降级该能力。
         boolean vision = installVision(module, loader, versionName, ready, config.vision);
-        boolean provider = installProvider(module, type, ready, config);
+        boolean provider = installProvider(module, loader, versionName, ready, config);
         // token 计数：只读采集，与重定向完全独立，失败只降级统计
         boolean usage = UsageHook.install(module, loader, versionName);
         log(module, usage ? "用量采集已挂上（本地 token 计数生效）"
                 : "用量采集未挂上（只影响本地统计，其余功能正常）");
         int prompt = installPrompt(module, loader, versionName, ready, config);
 
-        log(module, "hook 已生效 3/3（配置类 " + className + "，内核 " + XiaoiCore.version()
+        log(module, "hook 已生效 3/3（配置类 " + String.join(",", configClasses)
+                + "，内核 " + XiaoiCore.version()
                 + "）+ 视觉=" + (vision ? "on" : "off")
                 + " 标识=" + (provider ? "on" : "off")
                 + " 提示词=" + (prompt > 0 ? prompt + " 处" : "off"));
@@ -262,23 +283,23 @@ final class HookInstaller {
             log(module, "映射表里没有 " + versionName + " 的 VISION，视觉开关跳过");
             return false;
         }
+        String methodName = XiaoiCore.safeVisionMethod(versionName, DEFAULT_VISION_METHOD);
         try {
             Class<?> type = Class.forName(className, false, loader);
-            Method m = type.getMethod(M_VISION);
-            Class<?> rt = m.getReturnType();
-            if (rt != boolean.class && rt != Boolean.class) {
-                throw new IllegalArgumentException(M_VISION + " 返回类型不是 boolean");
+            Method m = findBooleanMethod(type, methodName);
+            if (m == null) {
+                throw new IllegalArgumentException(methodName + " 不存在或返回类型不是 boolean");
             }
             module.hook(m).intercept(chain -> {
                 if (!ready.get() || !XiaoiCore.safeSupportsVision(enabled())) {
                     return chain.proceed();
                 }
-                noteOnce(module, "vision", "视觉开关已改写 " + M_VISION + "=true");
+                noteOnce(module, "vision", "视觉开关已改写 " + methodName + "=true");
                 return Boolean.TRUE;
             });
             return true;
         } catch (Throwable t) {
-            log(module, "视觉 hook 跳过（" + className + "）：" + t);
+            log(module, "视觉 hook 跳过（" + className + "#" + methodName + "）：" + t);
             return false;
         }
     }
@@ -290,30 +311,77 @@ final class HookInstaller {
      * 「这条请求来自第三方 provider」是最原生的非文本渠道：模型看不到，
      * 上游与日志能看到。默认关闭，由配置里的 marker 开关控制。</p>
      */
-    private static boolean installProvider(XposedModule module, Class<?> configType,
-                                           AtomicBoolean ready, TargetConfig config) {
-        try {
-            Method m = configType.getMethod(M_PROVIDER_ID);
-            if (m.getReturnType() != String.class) {
-                throw new IllegalArgumentException(M_PROVIDER_ID + " 返回类型不是 String");
+    private static boolean installProvider(XposedModule module, ClassLoader loader,
+                                           String versionName, AtomicBoolean ready,
+                                           TargetConfig config) {
+        int targetCount = XiaoiCore.safeConfigTargetCount(versionName);
+        boolean any = false;
+        for (int t = 0; t < targetCount; t++) {
+            String className = XiaoiCore.safeConfigTargetClass(versionName, t);
+            String methodName = XiaoiCore.safeConfigTargetMethod(versionName, t, 3);
+            if (className.length() == 0 || methodName.length() == 0) {
+                continue;
             }
-            module.hook(m).intercept(chain -> {
-                if (!ready.get()) {
-                    return chain.proceed();
+            try {
+                Class<?> type = Class.forName(className, false, loader);
+                Method m = findStringMethod(type, methodName);
+                if (m == null) {
+                    log(module, "请求头标识 hook 跳过（" + className + "#" + methodName
+                            + " 不存在或返回类型不是 String）");
+                    continue;
                 }
-                String id = XiaoiCore.safeProviderId(enabled(), marker(), PROVIDER_ID);
-                if (id == null) {
-                    return chain.proceed();
-                }
-                noteOnce(module, "provider",
-                        "模型标识已改走请求头 X-Model-Provider-Id=" + id);
-                return id;
-            });
-            return true;
-        } catch (Throwable t) {
-            log(module, "请求头标识 hook 跳过：" + t);
-            return false;
+                module.hook(m).intercept(chain -> {
+                    if (!ready.get()) {
+                        return chain.proceed();
+                    }
+                    String id = XiaoiCore.safeProviderId(enabled(), marker(), PROVIDER_ID);
+                    if (id == null) {
+                        return chain.proceed();
+                    }
+                    noteOnce(module, "provider",
+                            "模型标识已改走请求头 X-Model-Provider-Id=" + id);
+                    return id;
+                });
+                any = true;
+            } catch (Throwable t1) {
+                log(module, "请求头标识 hook 跳过（" + className + "#" + methodName + "）：" + t1);
+            }
         }
+        return any;
+    }
+
+    /** 在类及其父类里找无参、返回 String 的方法。 */
+    private static Method findStringMethod(Class<?> type, String name) {
+        if (type == null || name == null || name.length() == 0) return null;
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                for (Method m : c.getDeclaredMethods()) {
+                    if (name.equals(m.getName()) && m.getParameterTypes().length == 0
+                            && m.getReturnType() == String.class) {
+                        return m;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** 在类及其父类里找无参、返回 boolean/Boolean 的方法。 */
+    private static Method findBooleanMethod(Class<?> type, String name) {
+        if (type == null || name == null || name.length() == 0) return null;
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                for (Method m : c.getDeclaredMethods()) {
+                    if (name.equals(m.getName()) && m.getParameterTypes().length == 0) {
+                        Class<?> rt = m.getReturnType();
+                        if (rt == boolean.class || rt == Boolean.class) return m;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
     }
 
     /**

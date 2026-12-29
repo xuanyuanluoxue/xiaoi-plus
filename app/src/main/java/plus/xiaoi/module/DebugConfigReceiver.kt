@@ -53,7 +53,7 @@ class DebugConfigReceiver : BroadcastReceiver() {
                     val info = context.packageManager.getPackageInfo(
                         plus.xiaoi.module.core.config.ConfigProvider.Scope.DEFAULT_TARGET, 0,
                     )
-                    require(XiaoiCore.safeIsSupported(info.versionName) || force) {
+                    require(XiaoiCore.safeMatches(info.versionName) || force) {
                         "小爱版本 ${info.versionName} 未适配（加 --ez force true 可强制）"
                     }
                 }

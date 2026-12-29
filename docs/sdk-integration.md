@@ -1,6 +1,6 @@
 # 集成指南：把 SDK 用在自己的模块里
 
-> 对应 SDK `0.6.0`。所有示例都在 `examples/sdk-demo` 里真跑过（`bash tests/run.sh` 会执行它）。
+> 对应 SDK `0.7.0`。所有示例都在 `examples/sdk-demo` 里真跑过（`bash tests/run.sh` 会执行它）。
 
 目标场景：你有一个 Xposed 模块（或任何跑在应用进程里的代码），想把「一个可被 MCP
 客户端调用的工具服务端」和「一份单文件配置」用起来，又不想再实现一遍 HTTP、JSON-RPC、

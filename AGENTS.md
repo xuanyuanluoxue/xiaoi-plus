@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**产品名：小爱plus。** 仓库目录叫 `xiaoi-sdk`、模块叫 `sdk-protocol` / `sdk-client`，
+**产品名：小爱plus。** 仓库目录是 `xiaoi-plus`，模块叫 `sdk-protocol` / `sdk-client`，
 都只是历史与模块命名——`sdk` 是内核/协议组件之一，不是产品名。改文案时别再写成「小爱 SDK」。
 
 本仓库是小爱plus：一个基于 **libxposed modern API 102** 的 Xposed 模块（`plus.xiaoi.module`）
@@ -13,10 +13,10 @@
 
 | 项 | 值 |
 |---|---|
-| APK | `versionName = "1.0.9-20261218"` / `versionCode = 18`（`app/build.gradle.kts`；code 只能增不能减） |
-| SDK | `sdkVersion = 0.6.0`（`gradle.properties` + `SdkInfo.VERSION`） |
+| APK | `versionName = "1.0.10-20261226"` / `versionCode = 19`（`app/build.gradle.kts`；code 只能增不能减） |
+| SDK | `sdkVersion = 0.7.0`（`gradle.properties` + `SdkInfo.VERSION`） |
 | 内核 | `0.2.0`（`XiaoiCore.version()`，不对外单列） |
-| 测试 | `bash tests/run.sh` → 544；`cargo test` → 55 |
+| 测试 | `bash tests/run.sh` → 544；`cargo test` → 57 |
 
 ## 构建与测试
 
@@ -40,7 +40,7 @@ Windows 本机（当前主环境）：
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-21.0.10.7-hotspot'
 .\gradlew.bat :app:assembleRelease
-bash -lc "cd /mnt/c/code/Android/xiaoi-sdk && bash tests/run.sh"
+bash -lc "cd /mnt/c/code/Android/xiaoi-plus && bash tests/run.sh"
 ```
 
 ### 环境要求

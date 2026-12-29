@@ -308,6 +308,6 @@ object Exporter {
     private fun targetVersion(context: Context): String = runCatching {
         val info = context.packageManager
             .getPackageInfo(plus.xiaoi.module.core.config.ConfigProvider.Scope.DEFAULT_TARGET, 0)
-        "${info.versionName}（${if (XiaoiCore.safeIsSupported(info.versionName)) "已适配" else "未适配"}）"
+        "${info.versionName}（${if (XiaoiCore.safeMatches(info.versionName)) "已适配" else "未适配"}）"
     }.getOrDefault("未安装")
 }
